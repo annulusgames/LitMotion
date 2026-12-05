@@ -1,10 +1,40 @@
+using LitMotion.Extensions;
 using NUnit.Framework;
+using UnityEngine;
 using UnityEngine.TestTools.Utils;
 
 namespace LitMotion.Tests.Runtime
 {
     public class ManualMotionDispatcherTests
     {
+        [TestCase(true)]
+        [TestCase(false)]
+        public void Test_TransformBinding(bool immediateBind)
+        {
+            var dispatcher = new ManualMotionDispatcher();
+            var target = new GameObject();
+            try
+            {
+                var start = Vector3.one;
+                var end = Vector3.one * 3f;
+                var handle = LMotion.Create(start, end, 1f)
+                    .WithScheduler(dispatcher.Scheduler)
+                    .WithImmediateBind(immediateBind)
+                    .BindToPosition(target.transform);
+
+                Assert.That(target.transform.position, Is.EqualTo(immediateBind ? start : Vector3.zero));
+                dispatcher.Update(0.5);
+                Assert.That(target.transform.position, Is.EqualTo(Vector3.one * 2f));
+                handle.Complete();
+                Assert.That(target.transform.position, Is.EqualTo(end));
+            }
+            finally
+            {
+                dispatcher.Reset();
+                Object.DestroyImmediate(target);
+            }
+        }
+
         [Test]
         public void Test_Update()
         {

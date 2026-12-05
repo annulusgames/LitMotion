@@ -136,6 +136,7 @@ namespace LitMotion
             managedDataRef.OnCancelAction = buffer.OnCancelAction;
             managedDataRef.OnCompleteAction = buffer.OnCompleteAction;
             managedDataRef.StateCount = buffer.StateCount;
+            managedDataRef.TransformTarget = buffer.TransformTarget;
             managedDataRef.State0 = buffer.State0;
             managedDataRef.State1 = buffer.State1;
             managedDataRef.State2 = buffer.State2;
@@ -144,7 +145,7 @@ namespace LitMotion
             managedDataRef.DebugName = buffer.DebugName;
 #endif
 
-            if (buffer.ImmediateBind && buffer.UpdateAction != null)
+            if (buffer.ImmediateBind && (buffer.UpdateAction != null || buffer.StateCount == ManagedMotionData.TransformStateCount))
             {
                 managedDataRef.UpdateUnsafe(
                     default(TAdapter).Evaluate(

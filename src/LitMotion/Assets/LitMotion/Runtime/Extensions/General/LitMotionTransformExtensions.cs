@@ -20,10 +20,7 @@ namespace LitMotion.Extensions
             where TAdapter : unmanaged, IMotionAdapter<Vector3, TOptions>
         {
             Error.IsNull(transform);
-            return builder.Bind(transform, static (x, t) =>
-            {
-                t.position = x;
-            });
+            return builder.BindTransform(transform, TransformBindTarget.Position);
         }
 
         /// <summary>
@@ -168,10 +165,7 @@ namespace LitMotion.Extensions
             where TAdapter : unmanaged, IMotionAdapter<Vector3, TOptions>
         {
             Error.IsNull(transform);
-            return builder.Bind(transform, static (x, t) =>
-            {
-                t.localPosition = x;
-            });
+            return builder.BindTransform(transform, TransformBindTarget.LocalPosition);
         }
 
         /// <summary>
@@ -317,10 +311,7 @@ namespace LitMotion.Extensions
             where TAdapter : unmanaged, IMotionAdapter<Quaternion, TOptions>
         {
             Error.IsNull(transform);
-            return builder.Bind(transform, static (x, t) =>
-            {
-                t.rotation = x;
-            });
+            return builder.BindTransform(transform, TransformBindTarget.Rotation);
         }
 
         /// <summary>
@@ -336,10 +327,7 @@ namespace LitMotion.Extensions
             where TAdapter : unmanaged, IMotionAdapter<Quaternion, TOptions>
         {
             Error.IsNull(transform);
-            return builder.Bind(transform, static (x, t) =>
-            {
-                t.localRotation = x;
-            });
+            return builder.BindTransform(transform, TransformBindTarget.LocalRotation);
         }
 
         /// <summary>
@@ -651,10 +639,7 @@ namespace LitMotion.Extensions
             where TAdapter : unmanaged, IMotionAdapter<Vector3, TOptions>
         {
             Error.IsNull(transform);
-            return builder.Bind(transform, static (x, t) =>
-            {
-                t.localScale = x;
-            });
+            return builder.BindTransform(transform, TransformBindTarget.LocalScale);
         }
 
         /// <summary>

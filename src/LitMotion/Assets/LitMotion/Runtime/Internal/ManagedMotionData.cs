@@ -14,18 +14,31 @@ using System;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Unity.Collections.LowLevel.Unsafe;
+using UnityEngine;
 
 namespace LitMotion
 {
+    public enum TransformBindTarget : byte
+    {
+        Position,
+        LocalPosition,
+        LocalScale,
+        Rotation,
+        LocalRotation
+    }
+
     /// <summary>
     /// A structure that holds motion managed data.
     /// </summary>
     [StructLayout(LayoutKind.Auto)]
     public unsafe struct ManagedMotionData
     {
+        public const byte TransformStateCount = byte.MaxValue;
+
         public bool CancelOnError;
         public bool SkipValuesDuringDelay;
         public byte StateCount;
+        public TransformBindTarget TransformTarget;
         public object State0;
         public object State1;
         public object State2;
@@ -54,6 +67,33 @@ namespace LitMotion
                     break;
                 case 3:
                     UnsafeUtility.As<object, Action<TValue, object, object, object>>(ref UpdateAction)?.Invoke(value, State0, State1, State2);
+                    break;
+                case TransformStateCount:
+                    UpdateTransform(TransformTarget, value);
+                    break;
+            }
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        void UpdateTransform<TValue>(TransformBindTarget target, TValue value) where TValue : unmanaged
+        {
+            // Only the typed Transform extensions register these bindings.
+            switch (target)
+            {
+                case TransformBindTarget.Position:
+                    UnsafeUtility.As<object, Transform>(ref State0).position = UnsafeUtility.As<TValue, Vector3>(ref value);
+                    break;
+                case TransformBindTarget.LocalPosition:
+                    UnsafeUtility.As<object, Transform>(ref State0).localPosition = UnsafeUtility.As<TValue, Vector3>(ref value);
+                    break;
+                case TransformBindTarget.LocalScale:
+                    UnsafeUtility.As<object, Transform>(ref State0).localScale = UnsafeUtility.As<TValue, Vector3>(ref value);
+                    break;
+                case TransformBindTarget.Rotation:
+                    UnsafeUtility.As<object, Transform>(ref State0).rotation = UnsafeUtility.As<TValue, Quaternion>(ref value);
+                    break;
+                case TransformBindTarget.LocalRotation:
+                    UnsafeUtility.As<object, Transform>(ref State0).localRotation = UnsafeUtility.As<TValue, Quaternion>(ref value);
                     break;
             }
         }

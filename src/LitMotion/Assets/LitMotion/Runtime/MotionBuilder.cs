@@ -65,6 +65,7 @@ namespace LitMotion
             buffer.State1 = default;
             buffer.State2 = default;
             buffer.StateCount = default;
+            buffer.TransformTarget = default;
 
             buffer.UpdateAction = default;
             buffer.OnLoopCompleteAction = default;
@@ -107,6 +108,7 @@ namespace LitMotion
         public object State1;
         public object State2;
         public byte StateCount;
+        public TransformBindTarget TransformTarget;
         public object UpdateAction;
         public Action<int> OnLoopCompleteAction;
         public Action OnCompleteAction;
@@ -467,6 +469,16 @@ namespace LitMotion
             if (buffer == null) return;
             MotionBuilderBuffer<TValue, TOptions>.Return(buffer);
             buffer = null;
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal MotionHandle BindTransform(Transform transform, TransformBindTarget target)
+        {
+            CheckBuffer();
+            buffer.State0 = transform;
+            buffer.StateCount = ManagedMotionData.TransformStateCount;
+            buffer.TransformTarget = target;
+            return ScheduleMotion();
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
