@@ -207,51 +207,10 @@ namespace LitMotion
         }
     }
 
-    /// <summary>
-    /// A structure representing motion data.
-    /// </summary>
-    /// <typeparam name="TValue">The type of value to animate</typeparam>
-    /// <typeparam name="TOptions">The type of special parameters given to the motion data</typeparam>
     [StructLayout(LayoutKind.Sequential)]
-    internal struct MotionData<TValue, TOptions>
-        where TValue : unmanaged
-        where TOptions : unmanaged, IMotionOptions
+    internal struct MotionValues<TValue> where TValue : unmanaged
     {
-        // Because of pointer casting, this field must always be placed at the beginning.
-        public MotionData Core;
-
-        public TValue StartValue;
-        public TValue EndValue;
-        public TOptions Options;
-
-        public void Update<TAdapter>(double time, out TValue result)
-            where TAdapter : unmanaged, IMotionAdapter<TValue, TOptions>
-        {
-            Core.Update(time, out var progress);
-
-            result = default(TAdapter).Evaluate(ref StartValue, ref EndValue, ref Options, new MotionEvaluationContext()
-            {
-                Progress = progress,
-                Time = time,
-            });
-        }
-
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void Complete<TAdapter>(out TValue result)
-            where TAdapter : unmanaged, IMotionAdapter<TValue, TOptions>
-        {
-            Core.Complete(out var progress);
-
-            result = default(TAdapter).Evaluate(
-                ref StartValue,
-                ref EndValue,
-                ref Options,
-                new()
-                {
-                    Progress = progress,
-                    Time = Core.State.Time,
-                }
-            );
-        }
+        public TValue Start;
+        public TValue End;
     }
 }
