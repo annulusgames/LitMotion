@@ -3,6 +3,7 @@ using System.Buffers;
 using System.Runtime.CompilerServices;
 using LitMotion.Adapters;
 using LitMotion.Collections;
+using Unity.Mathematics;
 #if UNITY_7000_0_OR_NEWER
 using Unity.Scripting.LifecycleManagement;
 #endif
@@ -26,7 +27,7 @@ namespace LitMotion
         {
             if (source.buffer != null)
             {
-                ArrayPool<MotionSequenceItem>.Shared.Return(source.buffer);
+                ArrayPool<MotionSequenceItem>.Shared.Return(source.buffer, clearArray: true);
             }
 
             source.version++;
@@ -52,8 +53,8 @@ namespace LitMotion
 
         public void Append(MotionHandle handle)
         {
-            MotionManager.AddToSequence(handle, out var motionDuration);
-            AddItem(new MotionSequenceItem(tail, handle));
+            var storage = MotionManager.AddToSequence(handle, out var motionDuration, out var initialDelay);
+            AddItem(new MotionSequenceItem(tail, tail + initialDelay, handle, storage, count));
             AppendInterval(motionDuration);
         }
 
@@ -66,8 +67,8 @@ namespace LitMotion
 
         public void Insert(double position, MotionHandle handle)
         {
-            MotionManager.AddToSequence(handle, out var motionDuration);
-            AddItem(new MotionSequenceItem(position, handle));
+            var storage = MotionManager.AddToSequence(handle, out var motionDuration, out var initialDelay);
+            AddItem(new MotionSequenceItem(position, position + initialDelay, handle, storage, count));
             duration = Math.Max(duration, position + motionDuration);
         }
 
@@ -79,14 +80,20 @@ namespace LitMotion
         public MotionHandle Schedule(Action<MotionBuilder<double, NoOptions, DoubleMotionAdapter>> configuration)
         {
             var source = MotionSequenceSource.Rent();
-            var builder = LMotion.Create(0.0, duration, (float)duration)
+            var clockDuration = (float)duration;
+            // Round up so the clock cannot complete before the last child boundary.
+            if (clockDuration < duration) clockDuration = math.asfloat(math.asint(clockDuration) + 1);
+            var builder = LMotion.Create(0.0, duration, clockDuration)
                 .WithOnComplete(source.OnCompleteDelegate)
                 .WithOnCancel(source.OnCancelDelegate);
 
             configuration?.Invoke(builder);
+            var settings = builder.buffer;
+            var useClockTime = duration > 0 && settings.Delay == 0 && settings.Loops == 1 &&
+                settings.LoopType == LoopType.Restart && settings.Ease == Ease.Linear;
             var handle = builder.Bind(source, (x, source) => source.Time = x);
 
-            source.Initialize(handle, buffer, count, duration);
+            source.Initialize(handle, buffer, count, duration, useClockTime);
             buffer = null;
             return handle;
         }
@@ -102,7 +109,7 @@ namespace LitMotion
             {
                 var newBuffer = ArrayPool<MotionSequenceItem>.Shared.Rent(count * 2);
                 buffer.CopyTo(newBuffer.AsSpan(0, count));
-                ArrayPool<MotionSequenceItem>.Shared.Return(buffer);
+                ArrayPool<MotionSequenceItem>.Shared.Return(buffer, clearArray: true);
                 buffer = newBuffer;
             }
 

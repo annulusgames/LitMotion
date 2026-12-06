@@ -57,6 +57,54 @@ namespace LitMotion
 
         public readonly double TimeSinceStart => State.Time - Parameters.Delay;
 
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public void UpdateSequence(double time, out float progress)
+        {
+            var duration = Parameters.Duration;
+            if (Parameters.Ease == Ease.Linear && Parameters.LoopType == LoopType.Restart &&
+                Parameters.Loops == 1 && Parameters.Delay == 0f &&
+                duration > 0f && duration < float.PositiveInfinity && time <= duration * int.MaxValue)
+            {
+                State.PrevCompletedLoops = State.CompletedLoops;
+                State.PrevStatus = State.Status;
+                State.Time = time;
+                State.CompletedLoops = time >= duration ? (ushort)1 : (ushort)0;
+                State.Status = time < 0 ? MotionStatus.Delayed :
+                    State.CompletedLoops == 0 ? MotionStatus.Playing : MotionStatus.Completed;
+                progress = (float)math.clamp(time / duration, 0.0, 1.0);
+                return;
+            }
+
+            Update(time, out progress);
+        }
+
+        public readonly bool TryGetPreviousLoopEnd(double time, out double endTime, out float progress)
+        {
+            var cycleDuration = Parameters.Duration + Parameters.Delay;
+            if (Parameters.DelayType == DelayType.EveryLoop && Parameters.Delay > 0f &&
+                cycleDuration > 0f && time >= cycleDuration)
+            {
+                var loops = (int)math.floor(time / cycleDuration);
+                if (loops > 0)
+                {
+                    endTime = loops * (double)cycleDuration;
+                    var completedLoops = loops - 1;
+                    progress = Parameters.LoopType switch
+                    {
+                        LoopType.Flip when completedLoops % 2 == 1 => 1f - GetEasedValue(1f),
+                        LoopType.Yoyo when completedLoops % 2 == 1 => GetEasedValue(0f),
+                        LoopType.Incremental => GetEasedValue(1f) * loops,
+                        _ => GetEasedValue(1f)
+                    };
+                    return true;
+                }
+            }
+
+            endTime = default;
+            progress = default;
+            return false;
+        }
+
         public void Update(double time, out float progress)
         {
             State.PrevCompletedLoops = State.CompletedLoops;
@@ -75,7 +123,8 @@ namespace LitMotion
             {
                 if (Parameters.DelayType == DelayType.FirstLoop || Parameters.Delay == 0f)
                 {
-                    isCompleted = Parameters.Loops >= 0 && TimeSinceStart > 0f;
+                    isCompleted = Parameters.Loops >= 0 &&
+                        (TimeSinceStart > 0f || (State.IsInSequence && TimeSinceStart == 0.0));
                     if (isCompleted)
                     {
                         t = 1f;
