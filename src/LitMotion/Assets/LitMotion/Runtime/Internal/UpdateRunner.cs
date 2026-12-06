@@ -1,4 +1,5 @@
 using System;
+using LitMotion.Adapters;
 using Unity.Collections;
 using Unity.Collections.LowLevel.Unsafe;
 using Unity.Jobs;
@@ -18,6 +19,9 @@ namespace LitMotion
         where TAdapter : unmanaged, IMotionAdapter<TValue, TOptions>
     {
         const int JobBatchSize = 16;
+        const int FloatAndVector4RunThreshold = 1024;
+        static readonly bool IsFloatOrVector4Adapter =
+            typeof(TAdapter) == typeof(FloatMotionAdapter) || typeof(TAdapter) == typeof(Vector4MotionAdapter);
 
         public UpdateRunner(MotionStorage<TValue, TOptions, TAdapter> storage, double time, double unscaledTime, double realtime)
         {
@@ -76,7 +80,8 @@ namespace LitMotion
                     Output = output,
                     CompletedIndexList = completedIndexList.AsParallelWriter()
                 };
-                if (count <= JobBatchSize)
+                if (count <= JobBatchSize ||
+                    (IsFloatOrVector4Adapter && count <= FloatAndVector4RunThreshold && !storage.HasCustomEase))
                 {
                     job.Run(count);
                 }

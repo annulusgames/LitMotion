@@ -50,6 +50,7 @@ namespace LitMotion
 
         public int Id { get; }
         public int Count => tail;
+        public bool HasCustomEase => customEaseCount > 0;
 
         SparseSetCore sparseSetCore = new(InitialCapacity);
         SparseIndex[] sparseIndexLookup = new SparseIndex[InitialCapacity];
@@ -60,6 +61,7 @@ namespace LitMotion
         ManagedMotionData[] managedDataArray = new ManagedMotionData[InitialCapacity];
         AllocatorHelper<RewindableAllocator> allocator;
         int tail;
+        int customEaseCount;
 
         public MotionStorage(int id)
         {
@@ -118,7 +120,8 @@ namespace LitMotion
             ref var options = ref optionsArray[tail];
             options = buffer.Options;
 
-            if (buffer.Ease == Ease.CustomAnimationCurve)
+            var hasCustomEase = buffer.Ease == Ease.CustomAnimationCurve;
+            if (hasCustomEase)
             {
                 if (parameters.AnimationCurve.IsCreated)
                 {
@@ -171,6 +174,7 @@ namespace LitMotion
             var sparseIndex = sparseSetCore.Alloc(tail);
             sparseIndexLookup[tail] = sparseIndex;
 
+            if (hasCustomEase) customEaseCount++;
             tail++;
 
             return new MotionHandle()
@@ -185,6 +189,10 @@ namespace LitMotion
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         void RemoveAt(int denseIndex)
         {
+            if (customEaseCount > 0 && coreArray[denseIndex].Parameters.Ease == Ease.CustomAnimationCurve)
+            {
+                customEaseCount--;
+            }
             tail--;
 
             // swap elements
@@ -519,6 +527,7 @@ namespace LitMotion
             optionsArray.AsSpan().Clear();
             managedDataArray.AsSpan().Clear();
             tail = 0;
+            customEaseCount = 0;
             allocator.Allocator.Rewind();
         }
 

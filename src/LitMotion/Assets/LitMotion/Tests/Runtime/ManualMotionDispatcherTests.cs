@@ -1,27 +1,35 @@
+using LitMotion.Adapters;
 using NUnit.Framework;
+using UnityEngine;
 using UnityEngine.TestTools.Utils;
 
 namespace LitMotion.Tests.Runtime
 {
     public class ManualMotionDispatcherTests
     {
-        [Test]
-        public void Test_Update()
+        [TestCase(1)]
+        [TestCase(1024)]
+        [TestCase(1025)]
+        public void Test_Update(int count)
         {
             var dispatcher = new ManualMotionDispatcher();
 
             var x = 0f;
-            var isCompleted = false;
-            LMotion.Create(0f, 10f, 1f)
-                .WithScheduler(dispatcher.Scheduler)
-                .WithOnComplete(() => isCompleted = true)
-                .Bind(v => x = v);
+            var completedCount = 0;
+            for (int i = 0; i < count; i++)
+            {
+                LMotion.Create(0f, 10f, 1f)
+                    .WithScheduler(dispatcher.Scheduler)
+                    .WithOnComplete(() => completedCount++)
+                    .Bind(v => x = v);
+            }
 
             dispatcher.Update(0.5);
             Assert.That(x, Is.EqualTo(5f).Using(FloatEqualityComparer.Instance));
             dispatcher.Update(0.5);
             Assert.That(x, Is.EqualTo(10f).Using(FloatEqualityComparer.Instance));
-            Assert.That(isCompleted, Is.True);
+            Assert.That(completedCount, Is.EqualTo(count));
+            dispatcher.Reset();
         }
 
         [Test]
@@ -99,6 +107,38 @@ namespace LitMotion.Tests.Runtime
             handles[39].Complete();
             Assert.That(values[39], Is.EqualTo(80));
             dispatcher.Reset();
+        }
+
+        [Test]
+        public void Test_CustomEaseTrackingAfterRemovalAndReset()
+        {
+            var dispatcher = new ManualMotionDispatcher();
+            var storage = dispatcher.GetOrCreateRunner<float, NoOptions, FloatMotionAdapter>().Storage;
+            var curve = AnimationCurve.Linear(0f, 0f, 1f, 1f);
+
+            MotionHandle AddCustomMotion()
+            {
+                return LMotion.Create(0f, 1f, 1f)
+                    .WithEase(curve)
+                    .WithScheduler(dispatcher.Scheduler)
+                    .RunWithoutBinding();
+            }
+
+            var first = AddCustomMotion();
+            var second = AddCustomMotion();
+            Assert.That(storage.HasCustomEase, Is.True);
+
+            first.Cancel();
+            dispatcher.Update(0.5);
+            Assert.That(storage.HasCustomEase, Is.True);
+
+            second.Cancel();
+            dispatcher.Update(0.5);
+            Assert.That(storage.HasCustomEase, Is.False);
+
+            AddCustomMotion();
+            dispatcher.Reset();
+            Assert.That(storage.HasCustomEase, Is.False);
         }
 
         [Test]
