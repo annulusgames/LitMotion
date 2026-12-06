@@ -60,12 +60,16 @@ namespace LitMotion
 
             using var output = new NativeArray<TValue>(count, Allocator.TempJob, NativeArrayOptions.UninitializedMemory);
 
-            fixed (MotionData<TValue, TOptions>* dataPtr = storage.GetDataSpan())
+            fixed (MotionData* corePtr = storage.GetCoreSpan())
+            fixed (MotionValues<TValue>* valuesPtr = storage.GetValuesSpan())
+            fixed (TOptions* optionsPtr = storage.GetOptionsSpan())
             {
                 // update data
                 var job = new MotionUpdateJob<TValue, TOptions, TAdapter>()
                 {
-                    DataPtr = dataPtr,
+                    CorePtr = corePtr,
+                    ValuesPtr = valuesPtr,
+                    OptionsPtr = optionsPtr,
                     DeltaTime = deltaTime,
                     UnscaledDeltaTime = unscaledDeltaTime,
                     RealDeltaTime = realDeltaTime,
@@ -86,8 +90,7 @@ namespace LitMotion
                 var outputPtr = (TValue*)output.GetUnsafePtr();
                 for (int i = 0; i < count; i++)
                 {
-                    var currentDataPtr = dataPtr + i;
-                    ref var state = ref currentDataPtr->Core.State;
+                    ref var state = ref corePtr[i].State;
 
                     if (state.IsInSequence) continue;
 

@@ -72,6 +72,36 @@ namespace LitMotion.Tests.Runtime
         }
 
         [Test]
+        public void Test_GrowingAndRemovingMotionsKeepsValuesAndOptionsWithHandle()
+        {
+            var dispatcher = new ManualMotionDispatcher();
+            var handles = new MotionHandle[40];
+            var values = new int[handles.Length];
+            for (int i = 0; i < handles.Length; i++)
+            {
+                int index = i;
+                var rounding = i % 2 == 0 ? RoundingMode.ToNegativeInfinity : RoundingMode.ToPositiveInfinity;
+                handles[i] = LMotion.Create(i, i * 2 + 2, 1f)
+                    .WithRoundingMode(rounding)
+                    .WithScheduler(dispatcher.Scheduler)
+                    .Bind(value => values[index] = value);
+            }
+
+            handles[0].Cancel();
+            dispatcher.Update(0.5);
+            Assert.That(handles[0].IsValid(), Is.False);
+            Assert.That(values[39], Is.EqualTo(60));
+            dispatcher.Update(0.25);
+            Assert.That(values[39], Is.EqualTo(70));
+
+            handles[39].Time = 0.25;
+            Assert.That(values[39], Is.EqualTo(50));
+            handles[39].Complete();
+            Assert.That(values[39], Is.EqualTo(80));
+            dispatcher.Reset();
+        }
+
+        [Test]
         public void Test_Time()
         {
             var dispatcher = new ManualMotionDispatcher();

@@ -18,7 +18,9 @@ namespace LitMotion
         where TOptions : unmanaged, IMotionOptions
         where TAdapter : unmanaged, IMotionAdapter<TValue, TOptions>
     {
-        [NativeDisableUnsafePtrRestriction] internal MotionData<TValue, TOptions>* DataPtr;
+        [NativeDisableUnsafePtrRestriction] internal MotionData* CorePtr;
+        [NativeDisableUnsafePtrRestriction] internal MotionValues<TValue>* ValuesPtr;
+        [NativeDisableUnsafePtrRestriction] internal TOptions* OptionsPtr;
         [ReadOnly] public double DeltaTime;
         [ReadOnly] public double UnscaledDeltaTime;
         [ReadOnly] public double RealDeltaTime;
@@ -28,9 +30,9 @@ namespace LitMotion
 
         public void Execute([AssumeRange(0, int.MaxValue)] int index)
         {
-            var ptr = DataPtr + index;
-            ref var state = ref ptr->Core.State;
-            ref var parameters = ref ptr->Core.Parameters;
+            ref var data = ref CorePtr[index];
+            ref var state = ref data.State;
+            ref var parameters = ref data.Parameters;
 
             if (Hint.Likely(state.Status is MotionStatus.Scheduled or MotionStatus.Delayed or MotionStatus.Playing) ||
                 Hint.Unlikely(state.IsPreserved && state.Status is MotionStatus.Completed))
@@ -46,8 +48,10 @@ namespace LitMotion
                 };
 
                 var time = state.Time + deltaTime * state.PlaybackSpeed;
-                ptr->Update<TAdapter>(time, out var result);
-                Output[index] = result;
+                data.Update(time, out var progress);
+                ref var values = ref ValuesPtr[index];
+                Output[index] = default(TAdapter).Evaluate(ref values.Start, ref values.End, ref OptionsPtr[index],
+                    new MotionEvaluationContext { Progress = progress, Time = time });
             }
             else if ((!state.IsPreserved && state.Status is MotionStatus.Completed) || state.Status is MotionStatus.Canceled)
             {
