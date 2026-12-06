@@ -9,18 +9,25 @@ namespace LitMotion
 {
     internal struct MotionSequenceItem : IComparable<MotionSequenceItem>
     {
-        public MotionSequenceItem(double position, MotionHandle handle)
+        public MotionSequenceItem(double position, double startPosition, MotionHandle handle, IMotionStorage storage, int order)
         {
             Position = position;
+            StartPosition = startPosition;
             Handle = handle;
+            Storage = storage;
+            this.order = order;
         }
 
         public double Position;
+        public double StartPosition;
         public MotionHandle Handle;
+        public IMotionStorage Storage;
+        readonly int order;
 
         public int CompareTo(MotionSequenceItem other)
         {
-            return Position.CompareTo(other.Position);
+            var comparison = StartPosition.CompareTo(other.StartPosition);
+            return comparison != 0 ? comparison : order.CompareTo(other.order);
         }
     }
 
@@ -41,24 +48,26 @@ namespace LitMotion
         {
             if (source.itemBuffer != null)
             {
-                ArrayPool<MotionSequenceItem>.Shared.Return(source.itemBuffer);
+                ArrayPool<MotionSequenceItem>.Shared.Return(source.itemBuffer, clearArray: true);
                 source.itemBuffer = null;
             }
 
             source.itemCount = default;
             source.duration = default;
             source.time = default;
+            source.seekVersion++;
 
             pool.TryPush(source);
         }
 
-        public void Initialize(MotionHandle handle, MotionSequenceItem[] itemBuffer, int itemCount, double duration)
+        public void Initialize(MotionHandle handle, MotionSequenceItem[] itemBuffer, int itemCount, double duration, bool useClockTime)
         {
             this.handle = handle;
             this.itemCount = itemCount;
             this.itemBuffer = itemBuffer;
             this.duration = duration;
             this.time = 0;
+            this.useClockTime = useClockTime;
 
             if (itemBuffer != null) Array.Sort(itemBuffer, 0, itemCount);
         }
@@ -78,6 +87,8 @@ namespace LitMotion
         int itemCount;
         double duration;
         double time;
+        bool useClockTime;
+        int seekVersion;
 
         public ref MotionSequenceSource NextNode => ref next;
 
@@ -91,21 +102,30 @@ namespace LitMotion
             get => time;
             set
             {
+                if (itemCount == 0) return;
+                if (useClockTime)
+                {
+                    ref var clock = ref MotionManager.GetDataRef(handle, false).State;
+                    value = clock.Status == MotionStatus.Completed ? duration : Math.Min(Math.Max(clock.Time, 0), duration);
+                }
                 time = value;
+                var version = ++seekVersion;
 
                 var span = Items;
                 var index = span.Length - 1;
                 while (index >= 0)
                 {
                     var item = span[index];
-                    if (item.Position < time) break;
-                    MotionManager.SetTime(item.Handle, time - item.Position, false);
+                    if (item.StartPosition <= value) break;
+                    item.Storage.SetTime(item.Handle, value - item.Position, false);
+                    if (version != seekVersion) return;
                     index--;
                 }
 
                 foreach (var item in span[..(index + 1)])
                 {
-                    MotionManager.SetTime(item.Handle, time - item.Position, false);
+                    item.Storage.SetTime(item.Handle, value - item.Position, false);
+                    if (version != seekVersion) return;
                 }
             }
         }
@@ -115,21 +135,19 @@ namespace LitMotion
         void OnComplete()
         {
             if (!handle.IsValid()) return;
-            if (MotionManager.GetDataRef(handle, false).State.IsPreserved) return;
-
-            foreach (var item in Items)
-            {
-                MotionManager.Cancel(item.Handle, false);
-            }
-
-            Return(this);
+            ref var state = ref MotionManager.GetDataRef(handle, false).State;
+            if (state.Status != MotionStatus.Completed || state.IsPreserved) return;
+            OnCancel();
         }
 
         void OnCancel()
         {
-            foreach (var item in Items)
+            seekVersion++;
+            var items = Items;
+            itemCount = 0;
+            foreach (var item in items)
             {
-                MotionManager.Cancel(item.Handle, false);
+                item.Storage.TryCancel(item.Handle, false);
             }
 
             Return(this);

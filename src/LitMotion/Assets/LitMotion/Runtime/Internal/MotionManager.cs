@@ -103,10 +103,12 @@ namespace LitMotion
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static void AddToSequence(MotionHandle handle, out double motionDuration)
+        public static IMotionStorage AddToSequence(MotionHandle handle, out double motionDuration, out float initialDelay)
         {
             CheckTypeId(handle);
-            list[handle.StorageId].AddToSequence(handle, out motionDuration);
+            var storage = list[handle.StorageId];
+            storage.AddToSequence(handle, out motionDuration, out initialDelay);
+            return storage;
         }
 
         // For MotionTracker

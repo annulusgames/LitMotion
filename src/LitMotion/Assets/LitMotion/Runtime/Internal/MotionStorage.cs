@@ -12,6 +12,7 @@
 
 using System;
 using System.Runtime.CompilerServices;
+using LitMotion.Adapters;
 using LitMotion.Collections;
 using Unity.Collections;
 
@@ -36,7 +37,7 @@ namespace LitMotion
         void SetTime(MotionHandle handle, double time, bool checkIsInSequence = true);
         ref MotionData GetDataRef(MotionHandle handle, bool checkIsInSequence = true);
         ref ManagedMotionData GetManagedDataRef(MotionHandle handle, bool checkIsInSequence = true);
-        void AddToSequence(MotionHandle handle, out double motionDuration);
+        void AddToSequence(MotionHandle handle, out double motionDuration, out float initialDelay);
         MotionDebugInfo GetDebugInfo(MotionHandle handle);
         void Reset();
     }
@@ -47,6 +48,8 @@ namespace LitMotion
         where TAdapter : unmanaged, IMotionAdapter<TValue, TOptions>
     {
         const int InitialCapacity = 32;
+        static readonly bool CanSkipEvaluationDuringSequenceDelay =
+            typeof(TAdapter) == typeof(FloatMotionAdapter) || typeof(TAdapter) == typeof(DoubleMotionAdapter);
 
         public int Id { get; }
         public int Count => tail;
@@ -400,23 +403,48 @@ namespace LitMotion
             ref var slot = ref sparseSetCore.GetSlotRefUnchecked(handle.Index);
 
             var denseIndex = slot.DenseIndex;
-            if (IsDenseIndexOutOfRange(denseIndex)) Error.MotionNotExists();
-
-            var version = slot.Version;
-            if (version <= 0 || version != handle.Version) Error.MotionNotExists();
+            if (IsDenseIndexOutOfRange(denseIndex) || IsInvalidVersion(slot.Version, handle))
+            {
+                if (checkIsInSequence) Error.MotionNotExists();
+                return;
+            }
 
             ref var data = ref coreArray[denseIndex];
             ref var state = ref data.State;
 
             if (checkIsInSequence && state.IsInSequence) Error.MotionIsInSequence();
+            if (!checkIsInSequence && state.Status is MotionStatus.Canceled or MotionStatus.Disposed) return;
 
-            data.Update(time, out var progress);
-            var result = Evaluate(denseIndex, time, progress);
+            var previousTime = state.Time;
+            float progress;
+            if (state.IsInSequence) data.UpdateSequence(time, out progress);
+            else data.Update(time, out progress);
 
             var status = state.Status;
             ref var managedData = ref managedDataArray[denseIndex];
 
-            if (status is MotionStatus.Playing or MotionStatus.Completed || (status == MotionStatus.Delayed && !managedData.SkipValuesDuringDelay))
+            var evaluationTime = time;
+            var applyValue = status is MotionStatus.Playing or MotionStatus.Completed;
+            if (status == MotionStatus.Delayed)
+            {
+                applyValue = !managedData.SkipValuesDuringDelay;
+                if (!applyValue && (state.IsInSequence || managedData.State0 is MotionSequenceSource))
+                {
+                    applyValue = time < data.Parameters.Delay && previousTime >= data.Parameters.Delay &&
+                        state.PrevStatus is MotionStatus.Playing or MotionStatus.Completed or MotionStatus.Delayed;
+                    if (data.TryGetPreviousLoopEnd(time, out var endTime, out var endProgress))
+                    {
+                        evaluationTime = endTime;
+                        progress = endProgress;
+                        applyValue = true;
+                    }
+                }
+            }
+
+            var result = applyValue || !state.IsInSequence || !CanSkipEvaluationDuringSequenceDelay
+                ? Evaluate(denseIndex, evaluationTime, progress)
+                : default;
+            if (applyValue)
             {
                 try
                 {
@@ -428,17 +456,20 @@ namespace LitMotion
                     if (managedData.CancelOnError)
                     {
                         state.Status = MotionStatus.Canceled;
-                        managedData.OnCancelAction?.Invoke();
+                        managedData.InvokeOnCancel();
                         return;
                     }
                 }
+
+                if (state.Status != status || !state.Time.Equals(time)) return;
 
                 if (state.WasLoopCompleted)
                 {
                     managedData.InvokeOnLoopComplete(state.CompletedLoops);
                 }
 
-                if (status is MotionStatus.Completed && state.WasStatusChanged)
+                if (status is MotionStatus.Completed && state.Status == status &&
+                    state.Time.Equals(time) && state.WasStatusChanged)
                 {
                     managedData.InvokeOnComplete();
                 }
@@ -453,7 +484,7 @@ namespace LitMotion
                 new MotionEvaluationContext { Time = time, Progress = progress });
         }
 
-        public void AddToSequence(MotionHandle handle, out double motionDuration)
+        public void AddToSequence(MotionHandle handle, out double motionDuration, out float initialDelay)
         {
             ref var slot = ref GetSlotWithVarify(handle, true);
             ref var dataRef = ref coreArray[slot.DenseIndex];
@@ -463,7 +494,9 @@ namespace LitMotion
                 throw new ArgumentException("Cannot add a running motion to a sequence.");
             }
 
-            motionDuration = handle.TotalDuration;
+            ref var parameters = ref dataRef.Parameters;
+            motionDuration = parameters.TotalDuration;
+            initialDelay = managedDataArray[slot.DenseIndex].SkipValuesDuringDelay ? Math.Max(0f, parameters.Delay) : 0f;
             if (double.IsInfinity(motionDuration))
             {
                 throw new ArgumentException("Cannot add an infinitely looping motion to a sequence.");
