@@ -27,6 +27,41 @@ namespace LitMotion
             '0', '1', '2', '3', '4', '5', '6', '7', '8', '9'
         };
 
+        static bool TryFillAscii<T>(ref T start, ref T end, float t, out T result)
+            where T : unmanaged, INativeList<byte>, IUTF8Bytes
+        {
+            result = default;
+            var startLength = start.Length;
+            var endLength = end.Length;
+            var startBytes = start.GetUnsafePtr();
+            var endBytes = end.GetUnsafePtr();
+            if (!IsAscii(startBytes, startLength) || !IsAscii(endBytes, endLength)) return false;
+
+            var length = math.max(startLength, endLength);
+            var split = math.clamp((int)math.round(length * t), 0, length);
+            var prefixLength = math.min(split, endLength);
+            var suffixLength = math.max(startLength - split, 0);
+
+            // The slices are disjoint by index, so their total fits in the original capacity.
+            result.Length = prefixLength + suffixLength;
+            var destination = result.GetUnsafePtr();
+            UnsafeUtility.MemCpy(destination, endBytes, prefixLength);
+            if (suffixLength > 0)
+            {
+                UnsafeUtility.MemCpy(destination + prefixLength, startBytes + split, suffixLength);
+            }
+            return true;
+        }
+
+        static bool IsAscii(byte* bytes, int length)
+        {
+            for (var i = 0; i < length; i++)
+            {
+                if (bytes[i] >= 0x80) return false;
+            }
+            return true;
+        }
+
         static char GetScrambleChar(ScrambleMode scrambleMode, ref Random random)
         {
             return scrambleMode switch
