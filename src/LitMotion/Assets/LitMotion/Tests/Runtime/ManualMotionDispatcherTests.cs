@@ -54,6 +54,75 @@ namespace LitMotion.Tests.Runtime
             Assert.That(value, Is.EqualTo(5f).Using(FloatEqualityComparer.Instance));
         }
 
+        [Test]
+        public void Test_BatchedUpdateDoesNotPublishSupersededOutput()
+        {
+            var dispatcher = new ManualMotionDispatcher();
+            MotionHandle seek = default;
+            MotionHandle complete = default;
+            MotionHandle cancel = default;
+            float seekValue = 0f;
+            float completeValue = 0f;
+            int canceledUpdates = 0;
+            int completions = 0;
+
+            LMotion.Create(0d, 1d, 1f).WithScheduler(dispatcher.Scheduler)
+                .WithImmediateBind(false).Bind(_ =>
+                {
+                    seek.Time = 0.75;
+                    complete.Complete();
+                    cancel.Cancel();
+                });
+            for (int i = 1; i < 17; i++)
+                LMotion.Create(0d, 1d, 1f).WithScheduler(dispatcher.Scheduler).RunWithoutBinding();
+
+            seek = LMotion.Create(Vector3.zero, Vector3.one, 1f).WithScheduler(dispatcher.Scheduler)
+                .WithImmediateBind(false).Bind(x => seekValue = x.x);
+            complete = LMotion.Create(Vector3.zero, Vector3.one, 1f).WithScheduler(dispatcher.Scheduler)
+                .WithImmediateBind(false).WithOnComplete(() => completions++).Bind(x => completeValue = x.x);
+            cancel = LMotion.Create(Vector3.zero, Vector3.one, 1f).WithScheduler(dispatcher.Scheduler)
+                .WithImmediateBind(false).Bind(_ => canceledUpdates++);
+            for (int i = 3; i < 17; i++)
+                LMotion.Create(Vector3.zero, Vector3.one, 1f).WithScheduler(dispatcher.Scheduler).RunWithoutBinding();
+
+            dispatcher.Update(0.25);
+
+            Assert.That(seekValue, Is.EqualTo(0.75f));
+            Assert.That(completeValue, Is.EqualTo(1f));
+            Assert.That(completions, Is.EqualTo(1));
+            Assert.That(canceledUpdates, Is.Zero);
+            dispatcher.Reset();
+        }
+
+        [TestCase(1)]
+        [TestCase(17)]
+        public void Test_NestedUpdateSupersedesEarlierOutput(int count)
+        {
+            var dispatcher = new ManualMotionDispatcher();
+            bool nested = false;
+            float value = 0f;
+            LMotion.Create(0d, 1d, 1f).WithScheduler(dispatcher.Scheduler)
+                .WithImmediateBind(false).Bind(_ =>
+                {
+                    if (nested) return;
+                    nested = true;
+                    dispatcher.Update(0.5);
+                });
+            LMotion.Create(Vector3.zero, Vector3.one, 1f).WithScheduler(dispatcher.Scheduler)
+                .WithImmediateBind(false).Bind(x => value = x.x);
+            for (int i = 1; i < count; i++)
+            {
+                LMotion.Create(0d, 1d, 1f).WithScheduler(dispatcher.Scheduler).RunWithoutBinding();
+                LMotion.Create(Vector3.zero, Vector3.one, 1f).WithScheduler(dispatcher.Scheduler).RunWithoutBinding();
+            }
+
+            dispatcher.Update(0.25);
+
+            Assert.That(value, Is.EqualTo(0.75f));
+            Assert.That(dispatcher.Time, Is.EqualTo(0.75));
+            dispatcher.Reset();
+        }
+
         [TestCase(-0.25, 0f, 0)]
         [TestCase(0.5, 0.4375f, 0)]
         [TestCase(1.25, 1f, 1)]
@@ -70,6 +139,38 @@ namespace LitMotion.Tests.Runtime
 
             Assert.That(value, Is.EqualTo(expected).Using(FloatEqualityComparer.Instance));
             Assert.That(completions, Is.EqualTo(expectedCompletions));
+            dispatcher.Reset();
+        }
+
+        [Test]
+        public void Test_ResetDuringBatchedUpdateDiscardsPreparedOutputs()
+        {
+            var dispatcher = new ManualMotionDispatcher();
+            MotionHandle replacement = default;
+            int staleUpdates = 0;
+            float value = 0f;
+
+            LMotion.Create(0d, 1d, 1f).WithScheduler(dispatcher.Scheduler)
+                .WithImmediateBind(false).Bind(_ =>
+                {
+                    dispatcher.Reset();
+                    replacement = LMotion.Create(Vector3.zero, Vector3.one, 1f)
+                        .WithScheduler(dispatcher.Scheduler).WithImmediateBind(false).Bind(x => value = x.x);
+                });
+            for (int i = 1; i < 17; i++)
+                LMotion.Create(0d, 1d, 1f).WithScheduler(dispatcher.Scheduler).RunWithoutBinding();
+
+            for (int i = 0; i < 17; i++)
+                LMotion.Create(Vector3.zero, Vector3.one, 1f).WithScheduler(dispatcher.Scheduler)
+                    .WithImmediateBind(false).Bind(_ => staleUpdates++);
+
+            dispatcher.Update(0.25);
+
+            Assert.That(replacement.IsValid(), Is.True);
+            Assert.That(staleUpdates, Is.Zero);
+            Assert.That(value, Is.Zero);
+            dispatcher.Update(0.5);
+            Assert.That(value, Is.EqualTo(0.5f));
             dispatcher.Reset();
         }
 

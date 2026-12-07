@@ -1,6 +1,5 @@
 using System;
 using System.Runtime.CompilerServices;
-using Unity.Collections;
 using UnityEngine;
 using LitMotion.Collections;
 #if UNITY_7000_0_OR_NEWER
@@ -245,23 +244,12 @@ namespace LitMotion
 #if UNITY_EDITOR
             if (!EditorApplication.isPlaying) return;
 #endif
-            var span = GetRunnerList(playerLoopTiming).AsSpan();
-            NativeList<int> completedIndices = default;
-            try
-            {
-                if (playerLoopTiming == PlayerLoopTiming.FixedUpdate)
-                {
-                    for (int i = 0; i < span.Length; i++) span[i].Update(Time.fixedTimeAsDouble, Time.fixedUnscaledTimeAsDouble, Time.realtimeSinceStartupAsDouble, ref completedIndices);
-                }
-                else
-                {
-                    for (int i = 0; i < span.Length; i++) span[i].Update(Time.timeAsDouble, Time.unscaledTimeAsDouble, Time.realtimeSinceStartupAsDouble, ref completedIndices);
-                }
-            }
-            finally
-            {
-                if (completedIndices.IsCreated) completedIndices.Dispose();
-            }
+            var runners = GetRunnerList(playerLoopTiming).AsSpan();
+            if (runners.IsEmpty) return;
+            if (playerLoopTiming == PlayerLoopTiming.FixedUpdate)
+                MotionUpdateBatch.Update(runners, Time.fixedTimeAsDouble, Time.fixedUnscaledTimeAsDouble, Time.realtimeSinceStartupAsDouble);
+            else
+                MotionUpdateBatch.Update(runners, Time.timeAsDouble, Time.unscaledTimeAsDouble, Time.realtimeSinceStartupAsDouble);
         }
     }
 
@@ -331,19 +319,8 @@ namespace LitMotion
 
         static void Update()
         {
-            var span = updateRunners.AsSpan();
-            NativeList<int> completedIndices = default;
-            try
-            {
-                for (int i = 0; i < span.Length; i++)
-                {
-                    span[i].Update(EditorApplication.timeSinceStartup, EditorApplication.timeSinceStartup, Time.realtimeSinceStartupAsDouble, ref completedIndices);
-                }
-            }
-            finally
-            {
-                if (completedIndices.IsCreated) completedIndices.Dispose();
-            }
+            var time = EditorApplication.timeSinceStartup;
+            MotionUpdateBatch.Update(updateRunners.AsSpan(), time, time, Time.realtimeSinceStartupAsDouble);
         }
     }
 #endif

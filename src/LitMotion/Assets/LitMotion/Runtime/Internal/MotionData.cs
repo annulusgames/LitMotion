@@ -21,6 +21,8 @@ namespace LitMotion
 
             public double Time;
             public float PlaybackSpeed;
+            // One-based so a new or synchronously changed row has no pending output.
+            public int PendingOutputIndex;
 
             public readonly bool WasStatusChanged => Status != PrevStatus;
             public readonly bool WasLoopCompleted => CompletedLoops > PrevCompletedLoops;

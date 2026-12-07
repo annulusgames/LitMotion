@@ -55,6 +55,10 @@ namespace LitMotion
         public int Count => tail;
         public bool HasCustomEase => customEaseCount > 0;
 
+        internal MotionData[] CoreArray => coreArray;
+        internal MotionValues<TValue>[] ValuesArray => valuesArray;
+        internal TOptions[] OptionsArray => optionsArray;
+
         SparseSetCore sparseSetCore = new(InitialCapacity);
         SparseIndex[] sparseIndexLookup = new SparseIndex[InitialCapacity];
         // All columns share the same dense index.
@@ -78,10 +82,10 @@ namespace LitMotion
         public Span<TOptions> GetOptionsSpan() => optionsArray.AsSpan();
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public Span<ManagedMotionData> GetManagedDataSpan()
-        {
-            return managedDataArray.AsSpan();
-        }
+        internal ref MotionData.MotionState GetStateAt(int index) => ref coreArray[index].State;
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal ref ManagedMotionData GetManagedDataAt(int index) => ref managedDataArray[index];
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public void EnsureCapacity(int minimumCapacity)
@@ -318,6 +322,7 @@ namespace LitMotion
             }
 
             state.Status = MotionStatus.Canceled;
+            state.PendingOutputIndex = 0;
 
             ref var managedData = ref managedDataArray[denseIndex];
             managedData.InvokeOnCancel();
@@ -376,6 +381,7 @@ namespace LitMotion
                 return 4;
             }
 
+            state.PendingOutputIndex = 0;
             dataRef.Complete(out var progress);
             var result = Evaluate(slot.DenseIndex, state.Time, progress);
 
@@ -416,6 +422,7 @@ namespace LitMotion
             if (checkIsInSequence && state.IsInSequence) Error.MotionIsInSequence();
             if (!checkIsInSequence && state.Status is MotionStatus.Canceled or MotionStatus.Disposed) return;
 
+            state.PendingOutputIndex = 0;
             var previousTime = state.Time;
             float progress;
             if (state.IsInSequence) data.UpdateSequence(time, out progress);
@@ -505,6 +512,7 @@ namespace LitMotion
 
             dataRef.State.IsPreserved = true;
             dataRef.State.IsInSequence = true;
+            dataRef.State.PendingOutputIndex = 0;
         }
 
         public ref ManagedMotionData GetManagedDataRef(MotionHandle handle, bool checkIsInSequence = true)
