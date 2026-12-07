@@ -79,6 +79,39 @@ namespace LitMotion.Tests.Runtime
             }
         }
 
+        [TestCase(4)]
+        [TestCase(1025)]
+        public void Test_UpdateRemovesCompletedMotionsAfterDenseIndicesChange(int count)
+        {
+            var dispatcher = new ManualMotionDispatcher();
+            var first = LMotion.Create(0f, 1f, 1f).WithScheduler(dispatcher.Scheduler).RunWithoutBinding();
+            var handles = new MotionHandle[count];
+            int completed = 0;
+            float value = 0f;
+            for (int i = 0; i < handles.Length; i++)
+            {
+                handles[i] = i == 1
+                    ? LMotion.Create(0f, 10f, 1f).WithScheduler(dispatcher.Scheduler).Bind(x => value = x)
+                    : LMotion.Create(0f, 1f, 0.25f).WithScheduler(dispatcher.Scheduler)
+                        .WithOnComplete(() => completed++).RunWithoutBinding();
+            }
+
+            first.Cancel();
+            dispatcher.Update(0.0);
+            Assert.That(first.IsValid(), Is.False);
+
+            dispatcher.Update(0.25);
+            Assert.That(completed, Is.EqualTo(count - 1));
+            Assert.That(handles[count - 1].IsValid(), Is.True);
+
+            dispatcher.Update(0.25);
+            for (int i = 0; i < handles.Length; i++)
+                Assert.That(handles[i].IsValid(), Is.EqualTo(i == 1));
+            Assert.That(value, Is.EqualTo(5f));
+            Assert.That(completed, Is.EqualTo(count - 1));
+            dispatcher.Reset();
+        }
+
         [TestCase(16)]
         [TestCase(32)]
         public void Test_SparseSetGrowthMakesAllAllocatedSlotsAvailable(int initialCount)
