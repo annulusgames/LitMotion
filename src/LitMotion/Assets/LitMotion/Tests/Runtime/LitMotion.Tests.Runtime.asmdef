@@ -6,6 +6,8 @@
         "UnityEditor.TestRunner",
         "Unity.Burst",
         "Unity.Collections",
+        "Unity.TextMeshPro",
+        "UnityEngine.UI",
         "LitMotion",
         "LitMotion.Extensions",
         "UniTask",
@@ -24,6 +26,16 @@
         "UNITY_INCLUDE_TESTS"
     ],
     "versionDefines": [
+        {
+            "name": "com.unity.textmeshpro",
+            "expression": "",
+            "define": "LITMOTION_TEST_TMP"
+        },
+        {
+            "name": "com.unity.ugui",
+            "expression": "2.0.0",
+            "define": "LITMOTION_TEST_TMP"
+        },
         {
             "name": "com.cysharp.unitask",
             "expression": "",

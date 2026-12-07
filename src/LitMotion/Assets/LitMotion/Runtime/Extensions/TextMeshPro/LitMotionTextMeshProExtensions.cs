@@ -569,7 +569,7 @@ namespace LitMotion.Extensions
         }
 
         /// <summary>
-        /// Create motion data and bind it to the character color.
+        /// Bind a motion to a character using the vertices from TMP's latest mesh rebuild.
         /// </summary>
         /// <typeparam name="TValue">The type of value to animate</typeparam>
         /// <typeparam name="TOptions">The type of special parameters given to the motion entity</typeparam>
