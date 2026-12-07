@@ -54,6 +54,25 @@ namespace LitMotion.Tests.Runtime
             Assert.That(value, Is.EqualTo(5f).Using(FloatEqualityComparer.Instance));
         }
 
+        [TestCase(-0.25, 0f, 0)]
+        [TestCase(0.5, 0.4375f, 0)]
+        [TestCase(1.25, 1f, 1)]
+        public void Test_SingleLoopEasingWithDelay(double delta, float expected, int expectedCompletions)
+        {
+            var dispatcher = new ManualMotionDispatcher();
+            float value = 0f;
+            int completions = 0;
+            LMotion.Create(0f, 1f, 1f).WithScheduler(dispatcher.Scheduler)
+                .WithDelay(0.25f).WithEase(Ease.OutQuad)
+                .WithOnComplete(() => completions++).Bind(x => value = x);
+
+            dispatcher.Update(delta);
+
+            Assert.That(value, Is.EqualTo(expected).Using(FloatEqualityComparer.Instance));
+            Assert.That(completions, Is.EqualTo(expectedCompletions));
+            dispatcher.Reset();
+        }
+
         [Test]
         public void Test_UpdateClearsCompletedIndicesBetweenStorages()
         {

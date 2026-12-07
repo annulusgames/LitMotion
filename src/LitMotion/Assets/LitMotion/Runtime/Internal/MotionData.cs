@@ -113,6 +113,18 @@ namespace LitMotion
             State.Time = time;
             time = math.max(time, 0.0);
 
+            double timeSinceStart = TimeSinceStart;
+            float duration = Parameters.Duration;
+            if (Parameters.Loops == 1 && Parameters.DelayType == DelayType.FirstLoop &&
+                Parameters.LoopType == LoopType.Restart && State.Time >= 0.0 &&
+                timeSinceStart > 0.0 && timeSinceStart < duration && duration < float.PositiveInfinity)
+            {
+                State.CompletedLoops = 0;
+                State.Status = MotionStatus.Playing;
+                progress = GetEasedValue((float)(timeSinceStart / duration));
+                return;
+            }
+
             double t;
             bool isCompleted;
             bool isDelayed;
