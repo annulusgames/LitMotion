@@ -1,6 +1,6 @@
 using System;
 using System.Collections.Generic;
-using Unity.Collections;
+using LitMotion.Collections;
 #if UNITY_7000_0_OR_NEWER
 using Unity.Scripting.LifecycleManagement;
 #endif
@@ -45,6 +45,7 @@ namespace LitMotion
 
         readonly ManualMotionDispatcherScheduler scheduler;
         readonly Dictionary<Type, IUpdateRunner> runners = new();
+        FastListCore<IUpdateRunner> runnerList;
 
         public ManualMotionDispatcher()
         {
@@ -63,6 +64,7 @@ namespace LitMotion
             // MotionManager is auto-cleaned with the other static state, so the runners
             // held by the persistent singleton must be rebuilt for the new session.
             Default.runners.Clear();
+            Default.runnerList.Clear();
             Default.time = 0;
         }
 #endif
@@ -102,18 +104,7 @@ namespace LitMotion
         {
             time += deltaTime;
 
-            NativeList<int> completedIndices = default;
-            try
-            {
-                foreach (var kv in runners)
-                {
-                    kv.Value.Update(time, time, time, ref completedIndices);
-                }
-            }
-            finally
-            {
-                if (completedIndices.IsCreated) completedIndices.Dispose();
-            }
+            MotionUpdateBatch.Update(runnerList.AsSpan(), time, time, time);
         }
 
         /// <summary>
@@ -142,6 +133,7 @@ namespace LitMotion
 
                 runner = new UpdateRunner<TValue, TOptions, TAdapter>(storage, 0, 0, 0);
                 runners.Add(key, runner);
+                runnerList.Add(runner);
             }
 
             return (UpdateRunner<TValue, TOptions, TAdapter>)runner;

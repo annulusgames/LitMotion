@@ -33,6 +33,7 @@ namespace LitMotion
             ref var data = ref CorePtr[index];
             ref var state = ref data.State;
             ref var parameters = ref data.Parameters;
+            state.PendingOutputIndex = 0;
 
             if (Hint.Likely(state.Status is MotionStatus.Scheduled or MotionStatus.Delayed or MotionStatus.Playing) ||
                 Hint.Unlikely(state.IsPreserved && state.Status is MotionStatus.Completed))
@@ -52,6 +53,7 @@ namespace LitMotion
                 ref var values = ref ValuesPtr[index];
                 Output[index] = default(TAdapter).Evaluate(ref values.Start, ref values.End, ref OptionsPtr[index],
                     new MotionEvaluationContext { Progress = progress, Time = time });
+                state.PendingOutputIndex = index + 1;
             }
             else if ((!state.IsPreserved && state.Status is MotionStatus.Completed) || state.Status is MotionStatus.Canceled)
             {
