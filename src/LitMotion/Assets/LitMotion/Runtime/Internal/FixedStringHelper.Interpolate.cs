@@ -41,7 +41,7 @@ namespace LitMotion
                 startTextSymbols.Dispose();
                 endTextSymbols.Dispose();
             }
-            else
+            else if (scrambleMode != ScrambleMode.None || !TryFillAscii(ref start, ref end, t, out result))
             {
                 FillText(ref start, ref end, t, scrambleMode, ref randomState, ref customScrambleChars, out result);
             }
@@ -218,7 +218,7 @@ namespace LitMotion
                 startTextSymbols.Dispose();
                 endTextSymbols.Dispose();
             }
-            else
+            else if (scrambleMode != ScrambleMode.None || !TryFillAscii(ref start, ref end, t, out result))
             {
                 FillText(ref start, ref end, t, scrambleMode, ref randomState, ref customScrambleChars, out result);
             }
@@ -395,7 +395,7 @@ namespace LitMotion
                 startTextSymbols.Dispose();
                 endTextSymbols.Dispose();
             }
-            else
+            else if (scrambleMode != ScrambleMode.None || !TryFillAscii(ref start, ref end, t, out result))
             {
                 FillText(ref start, ref end, t, scrambleMode, ref randomState, ref customScrambleChars, out result);
             }
@@ -572,7 +572,7 @@ namespace LitMotion
                 startTextSymbols.Dispose();
                 endTextSymbols.Dispose();
             }
-            else
+            else if (scrambleMode != ScrambleMode.None || !TryFillAscii(ref start, ref end, t, out result))
             {
                 FillText(ref start, ref end, t, scrambleMode, ref randomState, ref customScrambleChars, out result);
             }
@@ -749,7 +749,7 @@ namespace LitMotion
                 startTextSymbols.Dispose();
                 endTextSymbols.Dispose();
             }
-            else
+            else if (scrambleMode != ScrambleMode.None || !TryFillAscii(ref start, ref end, t, out result))
             {
                 FillText(ref start, ref end, t, scrambleMode, ref randomState, ref customScrambleChars, out result);
             }
