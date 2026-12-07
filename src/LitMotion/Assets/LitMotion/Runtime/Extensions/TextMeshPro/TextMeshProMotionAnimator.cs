@@ -14,8 +14,6 @@ using UnityEditor;
 
 namespace LitMotion.Extensions
 {
-    // TODO: optimization
-
     public delegate void TMPCharacterMotionUpdateAction<T>(T value, int index, ref TMPMotionCharacter character);
 
     public struct TMPMotionCharacter
@@ -82,6 +80,7 @@ namespace LitMotion.Extensions
 
             // set target
             animator.target = text;
+            animator.hasGeneratedMesh = false;
             animator.Reset();
 
             // increment ref count
@@ -95,7 +94,8 @@ namespace LitMotion.Extensions
             animators[tail] = animator;
             tail++;
 
-            // add to dictionary
+            if (textToAnimator.Count == 0)
+                TMPro_EventManager.TEXT_CHANGED_EVENT.Add(OnTextChanged);
             textToAnimator.Add(text, animator);
 
             return animator;
@@ -107,12 +107,23 @@ namespace LitMotion.Extensions
             rootNode = animator;
 
             textToAnimator.Remove(animator.target);
+            if (textToAnimator.Count == 0)
+                TMPro_EventManager.TEXT_CHANGED_EVENT.Remove(OnTextChanged);
             animator.target = null;
         }
 
         static readonly Dictionary<TMP_Text, TextMeshProMotionAnimator> textToAnimator = new();
         static TextMeshProMotionAnimator[] animators = new TextMeshProMotionAnimator[8];
         static int tail;
+
+        static void OnTextChanged(UnityEngine.Object changed)
+        {
+            if (changed is TMP_Text text && textToAnimator.TryGetValue(text, out var animator))
+            {
+                animator.hasGeneratedMesh = true;
+                animator.needsVertexSnapshot = true;
+            }
+        }
 
         static void UpdateAnimators()
         {
@@ -198,6 +209,9 @@ namespace LitMotion.Extensions
         internal readonly Action updateAction;
         internal readonly Action completeAction;
         internal TMPMotionCharacter[] charInfoArray;
+        Vector3[][] originalVertices;
+        bool hasGeneratedMesh;
+        bool needsVertexSnapshot;
         bool isDirty;
         int refCount;
 
@@ -265,10 +279,22 @@ namespace LitMotion.Extensions
 
         void UpdateCore()
         {
-            target.ForceMeshUpdate();
+            if (target == null || !target.isActiveAndEnabled) return;
+
+            if (!hasGeneratedMesh || target.havePropertiesChanged)
+            {
+                hasGeneratedMesh = false;
+                target.ForceMeshUpdate();
+                if (!hasGeneratedMesh) return;
+            }
 
             var textInfo = target.textInfo;
             EnsureCapacity(textInfo.characterCount);
+            if (needsVertexSnapshot)
+            {
+                CaptureOriginalVertices(textInfo);
+                needsVertexSnapshot = false;
+            }
 
             for (int i = 0; i < textInfo.characterCount; i++)
             {
@@ -288,14 +314,15 @@ namespace LitMotion.Extensions
                 }
 
                 var verts = textInfo.meshInfo[materialIndex].vertices;
-                var center = (verts[vertexIndex] + verts[vertexIndex + 2]) * 0.5f;
+                var source = originalVertices[materialIndex];
+                var center = (source[vertexIndex] + source[vertexIndex + 2]) * 0.5f;
 
                 var charRotation = motionCharInfo.Rotation;
                 var charScale = motionCharInfo.Scale;
                 var charOffset = motionCharInfo.Position;
                 for (int n = 0; n < 4; n++)
                 {
-                    var vert = verts[vertexIndex + n];
+                    var vert = source[vertexIndex + n];
                     var dir = vert - center;
                     verts[vertexIndex + n] = center +
                         charRotation * new Vector3(dir.x * charScale.x, dir.y * charScale.y, dir.z * charScale.z) +
@@ -312,6 +339,22 @@ namespace LitMotion.Extensions
             }
 
             isDirty = false;
+        }
+
+        void CaptureOriginalVertices(TMP_TextInfo textInfo)
+        {
+            if (originalVertices == null || originalVertices.Length < textInfo.materialCount)
+                Array.Resize(ref originalVertices, textInfo.materialCount);
+
+            // Snapshot after TMP has finished sorting geometry and invoking pre-render effects.
+            for (int i = 0; i < textInfo.materialCount; i++)
+            {
+                var vertices = textInfo.meshInfo[i].vertices;
+                if (vertices == null) continue;
+                if (originalVertices[i] == null || originalVertices[i].Length < vertices.Length)
+                    originalVertices[i] = new Vector3[vertices.Length];
+                Array.Copy(vertices, originalVertices[i], vertices.Length);
+            }
         }
 
         void CompleteCore()
