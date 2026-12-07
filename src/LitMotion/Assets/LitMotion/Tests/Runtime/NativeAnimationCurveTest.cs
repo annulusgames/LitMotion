@@ -33,6 +33,39 @@ namespace LitMotion.Tests.Runtime
             }
         }
 
+        [TestCase(WeightedMode.None)]
+        [TestCase(WeightedMode.Both)]
+        public void Test_CurveEvaluationMatchesUnityAcrossSegments(WeightedMode weightedMode)
+        {
+            var keys = new[]
+            {
+                new Keyframe(0f, 0f, 0f, 2f),
+                new Keyframe(0.19f, 0.47f, 1f, -0.25f),
+                new Keyframe(0.54f, 0.35f, 0f, 1.2f),
+                new Keyframe(1f, 1f, 1f, 0f)
+            };
+            for (int i = 0; i < keys.Length; i++)
+            {
+                keys[i].weightedMode = weightedMode;
+                keys[i].inWeight = 0.21f;
+                keys[i].outWeight = 0.48f;
+            }
+
+            var curve = new AnimationCurve(keys);
+            using var native = new NativeAnimationCurve(curve, Allocator.Temp);
+            using var unsafeCurve = new UnsafeAnimationCurve(curve, Allocator.Temp);
+
+            foreach (var key in keys) AssertSample(key.time);
+            for (int i = 0; i <= 256; i++) AssertSample(i / 256f);
+
+            void AssertSample(float time)
+            {
+                var expected = curve.Evaluate(time);
+                Assert.That(native.Evaluate(time), Is.EqualTo(expected).Within(0.00001f));
+                Assert.That(unsafeCurve.Evaluate(time), Is.EqualTo(expected).Within(0.00001f));
+            }
+        }
+
 #if ENABLE_UNITY_COLLECTIONS_CHECKS
         [Test]
         public void Test_NativeAnimationCurve_Dispose()

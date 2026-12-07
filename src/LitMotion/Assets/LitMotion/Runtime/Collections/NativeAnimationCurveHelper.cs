@@ -108,15 +108,21 @@ namespace LitMotion.Collections
             }
             float timeDiff = nextKeyframe.time - keyframe.time;
             float t = (time - keyframe.time) / timeDiff;
-            float outWeight = (int)keyframe.weightedMode >= (int)WeightedMode.Out ? keyframe.outWeight : 1f / 3f;
-            float inWeight = (int)nextKeyframe.weightedMode >= (int)WeightedMode.In ? nextKeyframe.inWeight : 1f / 3f;
-            float tBottom = 0, tTop = 1;
-            float diff = float.MaxValue;
+            const float defaultWeight = 1f / 3f;
+            float outWeight = (int)keyframe.weightedMode >= (int)WeightedMode.Out ? keyframe.outWeight : defaultWeight;
+            float inWeight = (int)nextKeyframe.weightedMode >= (int)WeightedMode.In ? nextKeyframe.inWeight : defaultWeight;
 
-            float4 xCoords = new(keyframe.time, keyframe.time + outWeight * timeDiff, nextKeyframe.time - inWeight * timeDiff, nextKeyframe.time);
-            float4 curveXCoords = math.mul(curveMatrix, xCoords);
-            GetTWithNewtonMethod(time, in xCoords, in curveXCoords, ref t, ref tBottom, ref tTop, ref diff);
-            GetTWithBisectionMethod(time, in curveXCoords, ref t, ref tBottom, ref tTop, ref diff);
+            // With both weights at one third, the Bezier time coordinate is linear in t.
+            if (!(outWeight == defaultWeight && inWeight == defaultWeight &&
+                t >= 0f && t <= 1f && timeDiff > 0f && math.isfinite(timeDiff)))
+            {
+                float tBottom = 0, tTop = 1;
+                float diff = float.MaxValue;
+                float4 xCoords = new(keyframe.time, keyframe.time + outWeight * timeDiff, nextKeyframe.time - inWeight * timeDiff, nextKeyframe.time);
+                float4 curveXCoords = math.mul(curveMatrix, xCoords);
+                GetTWithNewtonMethod(time, in xCoords, in curveXCoords, ref t, ref tBottom, ref tTop, ref diff);
+                GetTWithBisectionMethod(time, in curveXCoords, ref t, ref tBottom, ref tTop, ref diff);
+            }
 
             float4 yCoords = new(keyframe.value, keyframe.value + outWeight * keyframe.outTangent * timeDiff, nextKeyframe.value - inWeight * nextKeyframe.inTangent * timeDiff, nextKeyframe.value);
             float4 curveYCoords = math.mul(curveMatrix, yCoords);
