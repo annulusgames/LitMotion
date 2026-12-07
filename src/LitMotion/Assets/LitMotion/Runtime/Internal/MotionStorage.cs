@@ -227,17 +227,18 @@ namespace LitMotion
             }
         }
 
-        public void RemoveAll(NativeList<int> denseIndexList)
+        public void RemoveAll(NativeList<int> completedIndices)
         {
-            var list = new NativeArray<SparseIndex>(denseIndexList.Length, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
-            for (int i = 0; i < list.Length; i++)
+            var indices = completedIndices.AsArray();
+            // Translate every entry before swap removal changes the dense indices.
+            for (int i = 0; i < indices.Length; i++)
             {
-                list[i] = sparseIndexLookup[denseIndexList[i]];
+                indices[i] = sparseIndexLookup[indices[i]].Index;
             }
 
-            for (int i = 0; i < list.Length; i++)
+            for (int i = 0; i < indices.Length; i++)
             {
-                RemoveAt(sparseSetCore.GetSlotRefUnchecked(list[i].Index).DenseIndex);
+                RemoveAt(sparseSetCore.GetSlotRefUnchecked(indices[i]).DenseIndex);
             }
         }
 
