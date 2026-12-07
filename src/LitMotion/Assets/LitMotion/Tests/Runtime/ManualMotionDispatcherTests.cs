@@ -79,6 +79,23 @@ namespace LitMotion.Tests.Runtime
             }
         }
 
+        [TestCase(16)]
+        [TestCase(32)]
+        public void Test_SparseSetGrowthMakesAllAllocatedSlotsAvailable(int initialCount)
+        {
+            var sparseSet = new SparseSetCore(32);
+            for (int i = 0; i < initialCount; i++) sparseSet.Alloc(i);
+
+            sparseSet.EnsureCapacity(33);
+            Assert.That(sparseSet.Capacity, Is.EqualTo(64));
+
+            for (int i = initialCount; i < 64; i++) sparseSet.Alloc(i);
+            Assert.That(sparseSet.Capacity, Is.EqualTo(64));
+
+            sparseSet.Alloc(64);
+            Assert.That(sparseSet.Capacity, Is.EqualTo(128));
+        }
+
         [Test]
         public void Test_GrowingAndRemovingMotionsKeepsValuesAndOptionsWithHandle()
         {

@@ -67,7 +67,7 @@ namespace LitMotion
                 var index = prevLength + i;
                 span[i] = new()
                 {
-                    Next = index == capacity - 1 ? freeSlot : index + 1,
+                    Next = index == slots.Length - 1 ? freeSlot : index + 1,
                     DenseIndex = -1,
                     Version = 1
                 };
