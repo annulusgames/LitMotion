@@ -427,7 +427,7 @@ namespace LitMotion
                 }
                 else if (MotionScheduler.DefaultScheduler == MotionScheduler.Update) // avoid virtual method call
                 {
-                    handle = MotionDispatcher.Schedule(ref this, PlayerLoopTiming.Update);
+                    handle = MotionDispatcher.ScheduleUpdate(ref this);
                 }
                 else
                 {
@@ -436,7 +436,7 @@ namespace LitMotion
 #else
                 if (MotionScheduler.DefaultScheduler == MotionScheduler.Update) // avoid virtual method call
                 {
-                    handle = MotionDispatcher.Schedule(ref this, PlayerLoopTiming.Update);
+                    handle = MotionDispatcher.ScheduleUpdate(ref this);
                 }
                 else
                 {
