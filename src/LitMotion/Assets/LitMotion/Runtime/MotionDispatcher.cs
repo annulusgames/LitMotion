@@ -230,24 +230,24 @@ namespace LitMotion
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        internal static MotionHandle ScheduleUpdate<TValue, TOptions, TAdapter>(ref MotionBuilder<TValue, TOptions, TAdapter> builder)
+        internal static MotionHandle ScheduleUpdate<TValue, TOptions, TAdapter>(ref MotionBuilder<TValue, TOptions, TAdapter> builder, in MotionBindData bindData)
             where TValue : unmanaged
             where TOptions : unmanaged, IMotionOptions
             where TAdapter : unmanaged, IMotionAdapter<TValue, TOptions>
         {
             var runner = RunnerCache<TValue, TOptions, TAdapter>.update;
-            if (runner != null) return runner.Storage.Create(ref builder);
-            return Schedule(ref builder, PlayerLoopTiming.Update);
+            if (runner != null) return runner.Storage.Create(ref builder, in bindData);
+            return Schedule(ref builder, PlayerLoopTiming.Update, in bindData);
         }
 
-        internal static MotionHandle Schedule<TValue, TOptions, TAdapter>(ref MotionBuilder<TValue, TOptions, TAdapter> builder, PlayerLoopTiming playerLoopTiming)
+        internal static MotionHandle Schedule<TValue, TOptions, TAdapter>(ref MotionBuilder<TValue, TOptions, TAdapter> builder, PlayerLoopTiming playerLoopTiming, in MotionBindData bindData)
             where TValue : unmanaged
             where TOptions : unmanaged, IMotionOptions
             where TAdapter : unmanaged, IMotionAdapter<TValue, TOptions>
         {
             var storage = StorageCache<TValue, TOptions, TAdapter>.GetOrCreate(playerLoopTiming);
             RunnerCache<TValue, TOptions, TAdapter>.GetOrCreate(playerLoopTiming, storage);
-            return storage.Create(ref builder);
+            return storage.Create(ref builder, in bindData);
         }
 
         internal static void Update(PlayerLoopTiming playerLoopTiming)
@@ -309,9 +309,18 @@ namespace LitMotion
             where TOptions : unmanaged, IMotionOptions
             where TAdapter : unmanaged, IMotionAdapter<TValue, TOptions>
         {
+            var bindData = builder.GetCallbackData();
+            return Schedule(ref builder, in bindData);
+        }
+
+        internal static MotionHandle Schedule<TValue, TOptions, TAdapter>(ref MotionBuilder<TValue, TOptions, TAdapter> builder, in MotionBindData bindData)
+            where TValue : unmanaged
+            where TOptions : unmanaged, IMotionOptions
+            where TAdapter : unmanaged, IMotionAdapter<TValue, TOptions>
+        {
             var storage = Cache<TValue, TOptions, TAdapter>.GetOrCreateStorage();
             Cache<TValue, TOptions, TAdapter>.InitUpdateRunner();
-            return storage.Create(ref builder);
+            return storage.Create(ref builder, in bindData);
         }
 
         public static void EnsureStorageCapacity<TValue, TOptions, TAdapter>(int capacity)

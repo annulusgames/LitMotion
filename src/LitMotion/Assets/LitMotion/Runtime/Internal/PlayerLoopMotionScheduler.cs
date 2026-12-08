@@ -1,5 +1,3 @@
-using System;
-using UnityTime = UnityEngine.Time;
 #if UNITY_EDITOR
 using UnityEditor;
 #endif
@@ -22,20 +20,25 @@ namespace LitMotion
             where TOptions : unmanaged, IMotionOptions
             where TAdapter : unmanaged, IMotionAdapter<TValue, TOptions>
         {
+            var bindData = builder.GetCallbackData();
+            return Schedule(ref builder, in bindData);
+        }
+
+        internal MotionHandle Schedule<TValue, TOptions, TAdapter>(
+            ref MotionBuilder<TValue, TOptions, TAdapter> builder, in MotionBindData bindData)
+            where TValue : unmanaged
+            where TOptions : unmanaged, IMotionOptions
+            where TAdapter : unmanaged, IMotionAdapter<TValue, TOptions>
+        {
             builder.buffer.TimeKind = timeKind;
 
 #if UNITY_EDITOR
-            if (EditorApplication.isPlaying)
-            {
-                return MotionDispatcher.Schedule(ref builder, playerLoopTiming);
-            }
-            else
-            {
-                return EditorMotionDispatcher.Schedule(ref builder);
-            }
-#else
-            return MotionDispatcher.Schedule(ref builder, playerLoopTiming);
+            if (!EditorApplication.isPlaying)
+                return EditorMotionDispatcher.Schedule(ref builder, in bindData);
 #endif
+            if (playerLoopTiming == PlayerLoopTiming.Update)
+                return MotionDispatcher.ScheduleUpdate(ref builder, in bindData);
+            return MotionDispatcher.Schedule(ref builder, playerLoopTiming, in bindData);
         }
     }
 }

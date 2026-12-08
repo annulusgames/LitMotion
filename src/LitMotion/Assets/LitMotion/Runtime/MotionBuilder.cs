@@ -19,6 +19,15 @@ using Unity.Scripting.LifecycleManagement;
 
 namespace LitMotion
 {
+    internal struct MotionBindData
+    {
+        public byte StateCount;
+        public object UpdateAction;
+        public object State0;
+        public object State1;
+        public object State2;
+    }
+
 #if UNITY_7000_0_OR_NEWER
     [NoAutoStaticsCleanup] // Managed object pool; safe to reuse between Play mode sessions.
 #endif
@@ -128,6 +137,7 @@ namespace LitMotion
         where TOptions : unmanaged, IMotionOptions
         where TAdapter : unmanaged, IMotionAdapter<TValue, TOptions>
     {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal MotionBuilder(MotionBuilderBuffer<TValue, TOptions> buffer)
         {
             this.buffer = buffer;
@@ -311,7 +321,8 @@ namespace LitMotion
         public MotionHandle RunWithoutBinding()
         {
             CheckBuffer();
-            return ScheduleMotion();
+            MotionBindData bindData = default;
+            return ScheduleMotion(in bindData);
         }
 
         /// <summary>
@@ -323,8 +334,12 @@ namespace LitMotion
         public MotionHandle Bind(Action<TValue> action)
         {
             CheckBuffer();
-            SetCallbackData(action);
-            return ScheduleMotion();
+            var bindData = new MotionBindData
+            {
+                StateCount = 0,
+                UpdateAction = action,
+            };
+            return ScheduleMotion(in bindData);
         }
 
         /// <summary>
@@ -339,8 +354,13 @@ namespace LitMotion
             where TState : class
         {
             CheckBuffer();
-            SetCallbackData(state, action);
-            return ScheduleMotion();
+            var bindData = new MotionBindData
+            {
+                StateCount = 1,
+                UpdateAction = action,
+                State0 = state,
+            };
+            return ScheduleMotion(in bindData);
         }
 
         /// <summary>
@@ -358,8 +378,14 @@ namespace LitMotion
             where TState1 : class
         {
             CheckBuffer();
-            SetCallbackData(state0, state1, action);
-            return ScheduleMotion();
+            var bindData = new MotionBindData
+            {
+                StateCount = 2,
+                UpdateAction = action,
+                State0 = state0,
+                State1 = state1,
+            };
+            return ScheduleMotion(in bindData);
         }
 
         /// <summary>
@@ -380,8 +406,15 @@ namespace LitMotion
             where TState2 : class
         {
             CheckBuffer();
-            SetCallbackData(state0, state1, state2, action);
-            return ScheduleMotion();
+            var bindData = new MotionBindData
+            {
+                StateCount = 3,
+                UpdateAction = action,
+                State0 = state0,
+                State1 = state1,
+                State2 = state2,
+            };
+            return ScheduleMotion(in bindData);
         }
 
         /// <summary>
@@ -414,38 +447,38 @@ namespace LitMotion
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal MotionHandle ScheduleMotion()
         {
+            var bindData = GetCallbackData();
+            return ScheduleMotion(in bindData);
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal readonly MotionBindData GetCallbackData()
+        {
+            return new MotionBindData
+            {
+                StateCount = buffer.StateCount,
+                UpdateAction = buffer.UpdateAction,
+                State0 = buffer.StateCount >= 1 ? buffer.State0 : null,
+                State1 = buffer.StateCount >= 2 ? buffer.State1 : null,
+                State2 = buffer.StateCount >= 3 ? buffer.State2 : null,
+            };
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal MotionHandle ScheduleMotion(in MotionBindData bindData)
+        {
+            var scheduler = buffer.Scheduler;
             MotionHandle handle;
 
-            if (buffer.Scheduler == null)
-            {
 #if UNITY_EDITOR
-                if (!UnityEditor.EditorApplication.isPlaying)
-                {
-                    handle = EditorMotionDispatcher.Schedule(ref this);
-                }
-                else if (MotionScheduler.DefaultScheduler == MotionScheduler.Update) // avoid virtual method call
-                {
-                    handle = MotionDispatcher.ScheduleUpdate(ref this);
-                }
-                else
-                {
-                    handle = MotionScheduler.DefaultScheduler.Schedule(ref this);
-                }
-#else
-                if (MotionScheduler.DefaultScheduler == MotionScheduler.Update) // avoid virtual method call
-                {
-                    handle = MotionDispatcher.ScheduleUpdate(ref this);
-                }
-                else
-                {
-                    handle = MotionScheduler.DefaultScheduler.Schedule(ref this);
-                }
-#endif
-            }
+            if (scheduler == null && !UnityEditor.EditorApplication.isPlaying)
+                handle = EditorMotionDispatcher.Schedule(ref this, in bindData);
             else
-            {
-                handle = buffer.Scheduler.Schedule(ref this);
-            }
+#endif
+            if (scheduler == null && MotionScheduler.DefaultScheduler == MotionScheduler.Update)
+                handle = MotionDispatcher.ScheduleUpdate(ref this, in bindData);
+            else
+                handle = ScheduleWithScheduler(scheduler ?? MotionScheduler.DefaultScheduler, in bindData);
 
             if (MotionDebugger.Enabled)
             {
@@ -457,9 +490,32 @@ namespace LitMotion
             return handle;
         }
 
+        MotionHandle ScheduleWithScheduler(IMotionScheduler scheduler, in MotionBindData bindData)
+        {
+            if (scheduler is PlayerLoopMotionScheduler playerLoop)
+                return playerLoop.Schedule(ref this, in bindData);
+            if (scheduler is ManualMotionDispatcherScheduler manual)
+                return manual.Schedule(ref this, in bindData);
+
+            SetCallbackData(in bindData);
+            return scheduler.Schedule(ref this);
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        readonly void SetCallbackData(in MotionBindData bindData)
+        {
+            if (bindData.UpdateAction == null && buffer.UpdateAction == null && buffer.StateCount == 0) return;
+            buffer.StateCount = bindData.StateCount;
+            buffer.State0 = bindData.State0;
+            buffer.State1 = bindData.State1;
+            buffer.State2 = bindData.State2;
+            buffer.UpdateAction = bindData.UpdateAction;
+        }
+
         /// <summary>
         /// Dispose this builder. You need to call this manually after calling Preserve or if you have never created a motion data.
         /// </summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public void Dispose()
         {
             if (buffer == null) return;
@@ -510,13 +566,25 @@ namespace LitMotion
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         readonly void CheckBuffer()
         {
-            if (buffer == null || buffer.Version != version) throw new InvalidOperationException("MotionBuilder is either not initialized or has already run a Build (or Bind).");
+            if (buffer == null || buffer.Version != version) ThrowInvalidBuffer();
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static void ThrowInvalidBuffer()
+        {
+            throw new InvalidOperationException("MotionBuilder is either not initialized or has already run a Build (or Bind).");
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         readonly void CheckEaseType(Ease ease)
         {
-            if (ease is Ease.CustomAnimationCurve) throw new ArgumentException($"Ease.{ease} cannot be specified directly.");
+            if (ease is Ease.CustomAnimationCurve) ThrowInvalidEaseType(ease);
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static void ThrowInvalidEaseType(Ease ease)
+        {
+            throw new ArgumentException($"Ease.{ease} cannot be specified directly.");
         }
     }
 }

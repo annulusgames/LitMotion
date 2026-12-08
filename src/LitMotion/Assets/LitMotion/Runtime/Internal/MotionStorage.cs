@@ -16,6 +16,12 @@ using LitMotion.Adapters;
 using LitMotion.Collections;
 using Unity.Collections;
 using Unity.Mathematics;
+using Unity.Collections.LowLevel.Unsafe;
+#if LITMOTION_COLLECTIONS_2_0_OR_NEWER
+using NativeCurve = LitMotion.Collections.NativeAnimationCurve;
+#else
+using NativeCurve = LitMotion.Collections.UnsafeAnimationCurve;
+#endif
 
 namespace LitMotion
 {
@@ -121,100 +127,92 @@ namespace LitMotion
             ArrayHelper.EnsureCapacity(ref managedDataArray, minimumCapacity);
         }
 
-        public unsafe MotionHandle Create(ref MotionBuilder<TValue, TOptions, TAdapter> builder)
+        public MotionHandle Create(ref MotionBuilder<TValue, TOptions, TAdapter> builder, in MotionBindData bindData)
         {
-            EnsureCapacity(tail + 1);
             var buffer = builder.buffer;
-
-            ref var dataRef = ref coreArray[tail];
-            ref var managedDataRef = ref managedDataArray[tail];
-
-            ref var state = ref dataRef.State;
-            ref var parameters = ref dataRef.Parameters;
-
-            state.Status = MotionStatus.Scheduled;
-            state.Time = 0;
-            state.PlaybackSpeed = 1f;
-            state.IsPreserved = false;
-
-            parameters.TimeKind = buffer.TimeKind;
-            parameters.Duration = buffer.Duration;
-            parameters.Delay = buffer.Delay;
-            parameters.DelayType = buffer.DelayType;
-            parameters.Ease = buffer.Ease;
-            parameters.Loops = buffer.Loops;
-            parameters.LoopType = buffer.LoopType;
-            ref var values = ref valuesArray[tail];
-            values.Start = buffer.StartValue;
-            values.End = buffer.EndValue;
-            ref var options = ref optionsArray[tail];
-            options = buffer.Options;
-
-            var hasCustomEase = buffer.Ease == Ease.CustomAnimationCurve;
+            var parameters = new MotionData.MotionParameters
+            {
+                TimeKind = buffer.TimeKind,
+                Duration = buffer.Duration,
+                Delay = buffer.Delay,
+                DelayType = buffer.DelayType,
+                Ease = buffer.Ease,
+                Loops = buffer.Loops,
+                LoopType = buffer.LoopType,
+            };
+            var values = new MotionValues<TValue> { Start = buffer.StartValue, End = buffer.EndValue };
+            var options = buffer.Options;
+            var managed = new ManagedMotionData
+            {
+                CancelOnError = buffer.CancelOnError,
+                SkipValuesDuringDelay = buffer.SkipValuesDuringDelay,
+                UpdateAction = bindData.UpdateAction,
+                StateCount = bindData.StateCount,
+                State0 = bindData.State0,
+                State1 = bindData.State1,
+                State2 = bindData.State2,
+                OnLoopCompleteAction = buffer.OnLoopCompleteAction,
+                OnCancelAction = buffer.OnCancelAction,
+                OnCompleteAction = buffer.OnCompleteAction,
+#if LITMOTION_DEBUG
+                DebugName = buffer.DebugName,
+#endif
+            };
+            var immediateBind = buffer.ImmediateBind && bindData.UpdateAction != null;
+            var hasCustomEase = parameters.Ease == Ease.CustomAnimationCurve;
             if (hasCustomEase)
             {
-                if (parameters.AnimationCurve.IsCreated)
+                var curve = buffer.AnimationCurve;
+                if (immediateBind)
                 {
-                    parameters.AnimationCurve.CopyFrom(buffer.AnimationCurve);
+                    // Keep the curve snapshot valid even if user code rewinds the storage allocator.
+                    using var snapshot = new NativeCurve(curve, Allocator.Temp);
+                    InvokeImmediate(in managed, ref values, ref options, curve.Evaluate(0f));
+                    parameters.AnimationCurve = new NativeCurve(allocator.Allocator.Handle);
+                    parameters.AnimationCurve.CopyFrom(in snapshot);
                 }
                 else
                 {
-#if LITMOTION_COLLECTIONS_2_0_OR_NEWER
-                    parameters.AnimationCurve = new NativeAnimationCurve(buffer.AnimationCurve, allocator.Allocator.Handle);
-#else
-                    parameters.AnimationCurve = new UnsafeAnimationCurve(buffer.AnimationCurve, allocator.Allocator.Handle);
-#endif
+                    parameters.AnimationCurve = new NativeCurve(curve, allocator.Allocator.Handle);
                 }
             }
-
-            managedDataRef.CancelOnError = buffer.CancelOnError;
-            managedDataRef.SkipValuesDuringDelay = buffer.SkipValuesDuringDelay;
-            managedDataRef.UpdateAction = buffer.UpdateAction;
-            managedDataRef.OnLoopCompleteAction = buffer.OnLoopCompleteAction;
-            managedDataRef.OnCancelAction = buffer.OnCancelAction;
-            managedDataRef.OnCompleteAction = buffer.OnCompleteAction;
-            managedDataRef.StateCount = buffer.StateCount;
-            managedDataRef.State0 = buffer.State0;
-            managedDataRef.State1 = buffer.State1;
-            managedDataRef.State2 = buffer.State2;
-
-#if LITMOTION_DEBUG
-            managedDataRef.DebugName = buffer.DebugName;
-#endif
-
-            if (buffer.ImmediateBind && buffer.UpdateAction != null)
+            else if (immediateBind)
             {
-                managedDataRef.UpdateUnsafe(
-                    default(TAdapter).Evaluate(
-                        ref values.Start,
-                        ref values.End,
-                        ref options,
-                        new()
-                        {
-                            Progress = parameters.Ease switch
-                            {
-                                Ease.CustomAnimationCurve => buffer.AnimationCurve.Evaluate(0f),
-                                _ => EaseUtility.Evaluate(0f, parameters.Ease)
-                            },
-                            Time = state.Time,
-                        }
-                ));
+                InvokeImmediate(in managed, ref values, ref options, EaseUtility.Evaluate(0f, parameters.Ease));
             }
 
-            var sparseIndex = sparseSetCore.Alloc(tail);
-            sparseIndexLookup[tail] = sparseIndex;
-
+            var index = tail;
+            EnsureCapacity(index + 1);
+            coreArray[index].State.Status = MotionStatus.Scheduled;
+            coreArray[index].State.PlaybackSpeed = 1f;
+            coreArray[index].Parameters = parameters;
+            valuesArray[index] = values;
+            optionsArray[index] = options;
+            managedDataArray[index] = managed;
             if (hasCustomEase) customEaseCount++;
-            tail++;
+            return Register(index);
+        }
 
-            return new MotionHandle()
+        static void InvokeImmediate(in ManagedMotionData managed, ref MotionValues<TValue> values, ref TOptions options, float progress)
+        {
+            var data = managed;
+            data.UpdateUnsafe(default(TAdapter).Evaluate(ref values.Start, ref values.End, ref options,
+                new MotionEvaluationContext { Progress = progress }));
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        MotionHandle Register(int index)
+        {
+            var sparseIndex = sparseSetCore.Alloc(index);
+            sparseIndexLookup[index] = sparseIndex;
+            tail = index + 1;
+            return new MotionHandle
             {
                 Index = sparseIndex.Index,
                 Version = sparseIndex.Version,
-                StorageId = Id
+                StorageId = Id,
             };
         }
-
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         void RemoveAt(int denseIndex)
