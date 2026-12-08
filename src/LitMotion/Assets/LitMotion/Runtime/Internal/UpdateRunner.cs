@@ -95,9 +95,6 @@ namespace LitMotion
         NativeArray<TValue> batchOutput;
         NativeList<int> batchCompletedIndices;
         JobHandle batchJob;
-        ulong corePin;
-        ulong valuesPin;
-        ulong optionsPin;
 
         public UpdateRunner(MotionStorage<TValue, TOptions, TAdapter> storage, double time, double unscaledTime, double realtime)
         {
@@ -125,6 +122,9 @@ namespace LitMotion
 
             batchOutput = storage.GetUpdateOutput(count);
             job.Output = batchOutput;
+            job.CorePtr = storage.CorePtr;
+            job.ValuesPtr = storage.ValuesPtr;
+            job.OptionsPtr = storage.OptionsPtr;
             bool schedule = RequiresScheduling(count);
             if (!schedule || !frame.CanOverlap)
             {
@@ -133,9 +133,6 @@ namespace LitMotion
             }
 
             batchCompletedIndices = new NativeList<int>(count, Allocator.TempJob);
-            job.CorePtr = (MotionData*)UnsafeUtility.PinGCArrayAndGetDataAddress(storage.CoreArray, out corePin);
-            job.ValuesPtr = (MotionValues<TValue>*)UnsafeUtility.PinGCArrayAndGetDataAddress(storage.ValuesArray, out valuesPin);
-            job.OptionsPtr = (TOptions*)UnsafeUtility.PinGCArrayAndGetDataAddress(storage.OptionsArray, out optionsPin);
             job.CompletedIndexList = batchCompletedIndices.AsParallelWriter();
             batchJob = job.Schedule(count, JobBatchSize);
             return batchJob;
@@ -144,9 +141,6 @@ namespace LitMotion
         public void FinalizeEvaluation()
         {
             batchJob = default;
-            ReleasePin(ref corePin);
-            ReleasePin(ref valuesPin);
-            ReleasePin(ref optionsPin);
             if (!batchCompletedIndices.IsCreated) return;
             if (batchCompletedIndices.Length > 0) storage.RemoveAll(batchCompletedIndices);
             batchCompletedIndices.Dispose();
@@ -173,13 +167,6 @@ namespace LitMotion
             batchOutput = default;
         }
 
-        static void ReleasePin(ref ulong pin)
-        {
-            if (pin == 0) return;
-            UnsafeUtility.ReleaseGCObject(pin);
-            pin = 0;
-        }
-
         MotionUpdateJob<TValue, TOptions, TAdapter> BeginUpdate(in MotionUpdateFrame frame)
         {
             var job = new MotionUpdateJob<TValue, TOptions, TAdapter>
@@ -195,7 +182,7 @@ namespace LitMotion
             return job;
         }
 
-        unsafe void EvaluateImmediately(MotionUpdateJob<TValue, TOptions, TAdapter> job, int count,
+        void EvaluateImmediately(MotionUpdateJob<TValue, TOptions, TAdapter> job, int count,
             bool schedule, ref NativeList<int> completedIndices)
         {
             if (!completedIndices.IsCreated)
@@ -206,17 +193,9 @@ namespace LitMotion
                 if (completedIndices.Capacity < count) completedIndices.Capacity = count;
             }
 
-            fixed (MotionData* corePtr = storage.GetCoreSpan())
-            fixed (MotionValues<TValue>* valuesPtr = storage.GetValuesSpan())
-            fixed (TOptions* optionsPtr = storage.GetOptionsSpan())
-            {
-                job.CorePtr = corePtr;
-                job.ValuesPtr = valuesPtr;
-                job.OptionsPtr = optionsPtr;
-                job.CompletedIndexList = completedIndices.AsParallelWriter();
-                if (schedule) job.Schedule(count, JobBatchSize).Complete();
-                else job.Run(count);
-            }
+            job.CompletedIndexList = completedIndices.AsParallelWriter();
+            if (schedule) job.Schedule(count, JobBatchSize).Complete();
+            else job.Run(count);
 
             if (completedIndices.Length > 0) storage.RemoveAll(completedIndices);
         }

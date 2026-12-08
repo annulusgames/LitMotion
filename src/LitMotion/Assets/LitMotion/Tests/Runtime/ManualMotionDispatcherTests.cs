@@ -1,3 +1,4 @@
+using System;
 using LitMotion.Adapters;
 using NUnit.Framework;
 using UnityEngine;
@@ -7,6 +8,85 @@ namespace LitMotion.Tests.Runtime
 {
     public class ManualMotionDispatcherTests
     {
+        [Test]
+        public void Test_CompleteCallbackCanGrowStorage()
+        {
+            var dispatcher = new ManualMotionDispatcher();
+            var completedLoops = 0;
+            var completions = 0;
+            var handle = LMotion.Create(0f, 1f, 1f)
+                .WithScheduler(dispatcher.Scheduler)
+                .WithImmediateBind(false)
+                .WithOnLoopComplete(count => completedLoops = count)
+                .WithOnComplete(() => completions++)
+                .Bind(_ => dispatcher.EnsureStorageCapacity<float, NoOptions, FloatMotionAdapter>(256));
+
+            handle.Complete();
+
+            Assert.That(completedLoops, Is.EqualTo(1));
+            Assert.That(completions, Is.EqualTo(1));
+            dispatcher.Reset();
+        }
+
+        [Test]
+        public void Test_CompleteCallbackCanResetAndReuseStorage()
+        {
+            var dispatcher = new ManualMotionDispatcher();
+            var staleCompletions = 0;
+            MotionHandle replacement = default;
+            var handle = LMotion.Create(0f, 1f, 1f)
+                .WithScheduler(dispatcher.Scheduler)
+                .WithImmediateBind(false)
+                .WithOnComplete(() => staleCompletions++)
+                .Bind(_ =>
+                {
+                    dispatcher.Reset();
+                    replacement = LMotion.Create(0f, 2f, 2f)
+                        .WithScheduler(dispatcher.Scheduler).RunWithoutBinding();
+                });
+
+            handle.Complete();
+
+            Assert.That(staleCompletions, Is.Zero);
+            Assert.That(replacement.IsActive(), Is.True);
+            Assert.That(replacement.Duration, Is.EqualTo(2f));
+            dispatcher.Reset();
+        }
+
+        [Test]
+        public void Test_SynchronousAdapterCanGrowStorageWhileWritingItsValues()
+        {
+            var dispatcher = new ManualMotionDispatcher();
+            var handle = LMotion.Create<float, NoOptions, GrowingAdapter>(0f, 10f, 1f)
+                .WithScheduler(dispatcher.Scheduler).RunWithoutBinding();
+            GrowingAdapter.OnEvaluate = () =>
+                dispatcher.EnsureStorageCapacity<float, NoOptions, GrowingAdapter>(256);
+            try
+            {
+                handle.Time = 0.5;
+                Assert.That(MotionManager.GetDebugInfo(handle).StartValue, Is.EqualTo(1f));
+                Assert.That(handle.Time, Is.EqualTo(0.5));
+            }
+            finally
+            {
+                GrowingAdapter.OnEvaluate = null;
+                dispatcher.Reset();
+            }
+        }
+
+        struct GrowingAdapter : IMotionAdapter<float, NoOptions>
+        {
+            public static Action OnEvaluate;
+
+            public float Evaluate(ref float startValue, ref float endValue, ref NoOptions options,
+                in MotionEvaluationContext context)
+            {
+                OnEvaluate?.Invoke();
+                startValue += 1f;
+                return startValue;
+            }
+        }
+
         [TestCase(1)]
         [TestCase(1024)]
         [TestCase(1025)]

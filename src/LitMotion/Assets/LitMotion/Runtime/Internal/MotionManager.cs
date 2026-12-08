@@ -25,10 +25,10 @@ namespace LitMotion
             MotionTypeCount++;
         }
 
-        internal static void ReleaseUpdateOutputs()
+        internal static void ReleaseNativeMemory()
         {
             foreach (var storage in list.AsSpan())
-                storage.ReleaseUpdateOutput();
+                storage.ReleaseNativeMemory();
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
