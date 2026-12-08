@@ -55,6 +55,52 @@ namespace LitMotion.Tests.Runtime
         }
 
         [Test]
+        public void Test_ReusingColdDataClearsPreviousStatesAndCallbacks()
+        {
+            var dispatcher = new ManualMotionDispatcher();
+            var storage = dispatcher.GetOrCreateRunner<float, NoOptions, FloatMotionAdapter>().Storage;
+            var scheduler = dispatcher.Scheduler;
+            LMotion.Create(0f, 1f, 1f).WithScheduler(scheduler).Bind(_ => { });
+            Assert.That(storage.ColdDataArray, Is.Null);
+
+            var state0 = new object();
+            var state1 = new object();
+            var oldCompletions = 0;
+            var old = LMotion.Create(0f, 1f, 1f).WithScheduler(scheduler).WithOnComplete(() => oldCompletions++)
+                .Bind(state0, state1, new object(), (_, _, _, _) => { });
+            var coldIndex = MotionManager.GetManagedDataRef(old).ColdDataIndex;
+            old.Cancel();
+            dispatcher.Update(0);
+
+            object observed = null;
+            var next = LMotion.Create(0f, 1f, 1f).WithScheduler(scheduler)
+                .Bind(state0, state1, (_, _, state) => observed = state);
+            Assert.That(MotionManager.GetManagedDataRef(next).ColdDataIndex, Is.EqualTo(coldIndex));
+            Assert.That(MotionManager.TryGetColdData(next, out var cold), Is.True);
+            Assert.That(cold.State2, Is.Null);
+            next.Complete();
+            Assert.That(observed, Is.SameAs(state1));
+            Assert.That(oldCompletions, Is.Zero);
+            dispatcher.Reset();
+        }
+
+        [Test]
+        public void Test_CompleteDiscardsCallbacksAfterBindingResetsStorage()
+        {
+            var dispatcher = new ManualMotionDispatcher();
+            var completions = 0;
+            var handle = LMotion.Create(0f, 1f, 1f).WithScheduler(dispatcher.Scheduler)
+                .WithImmediateBind(false)
+                .WithOnComplete(() => completions++)
+                .Bind(_ => dispatcher.Reset());
+
+            handle.Complete();
+
+            Assert.That(completions, Is.Zero);
+            Assert.That(handle.IsValid(), Is.False);
+        }
+
+        [Test]
         public void Test_UpdateOutputShrinksWithAPlayingMotionAndGrowsAgain()
         {
             var dispatcher = new ManualMotionDispatcher();

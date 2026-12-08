@@ -231,7 +231,7 @@ namespace LitMotion
                 {
                     try
                     {
-                        managedData.UpdateUnsafe(outputPtr[outputIndex]);
+                        managedData.UpdateUnsafe(outputPtr[outputIndex], storage.ColdDataArray);
                     }
                     catch (Exception ex)
                     {
@@ -241,17 +241,24 @@ namespace LitMotion
                             ref var current = ref storage.GetStateAt(i);
                             current.PendingOutputIndex = 0;
                             current.Status = MotionStatus.Canceled;
-                            storage.GetManagedDataAt(i).InvokeOnCancel();
+                            int cancelColdIdx = storage.GetManagedDataAt(i).ColdDataIndex;
+                            if (cancelColdIdx >= 0) storage.ColdDataArray[cancelColdIdx].InvokeOnCancel();
                         }
                     }
                 }
 
                 if (!notifyLoop && !notifyComplete) continue;
                 if (!IsPending(i, order)) continue;
+                int coldIdx = storage.GetManagedDataAt(i).ColdDataIndex;
+                if (coldIdx < 0) continue;
+
                 if (notifyLoop)
-                    storage.GetManagedDataAt(i).InvokeOnLoopComplete(storage.GetStateAt(i).CompletedLoops);
+                    storage.ColdDataArray[coldIdx].InvokeOnLoopComplete(storage.GetStateAt(i).CompletedLoops);
                 if (notifyComplete && (!notifyLoop || IsPending(i, order)))
-                    storage.GetManagedDataAt(i).InvokeOnComplete();
+                {
+                    int completeColdIdx = storage.GetManagedDataAt(i).ColdDataIndex;
+                    if (completeColdIdx >= 0) storage.ColdDataArray[completeColdIdx].InvokeOnComplete();
+                }
             }
         }
 

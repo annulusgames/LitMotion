@@ -39,10 +39,24 @@ namespace LitMotion
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static ref ManagedMotionData GetManagedDataRef(MotionHandle handle, bool checkIsInSequence = true)
+        public static ref HotManagedMotionData GetManagedDataRef(MotionHandle handle, bool checkIsInSequence = true)
         {
             CheckTypeId(handle);
             return ref list[handle.StorageId].GetManagedDataRef(handle, checkIsInSequence);
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static ref ColdManagedMotionData GetOrCreateColdDataRef(MotionHandle handle, bool checkIsInSequence = true)
+        {
+            CheckTypeId(handle);
+            return ref list[handle.StorageId].GetOrCreateColdDataRef(handle, checkIsInSequence);
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static bool TryGetColdData(MotionHandle handle, out ColdManagedMotionData coldData, bool checkIsInSequence = true)
+        {
+            CheckTypeId(handle);
+            return list[handle.StorageId].TryGetColdData(handle, out coldData, checkIsInSequence);
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]

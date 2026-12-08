@@ -67,7 +67,9 @@ namespace LitMotion
         public static string GetDebugName(this MotionHandle handle)
         {
 #if LITMOTION_DEBUG
-            return MotionManager.GetManagedDataRef(handle, false).DebugName ?? handle.ToString();
+            return MotionManager.TryGetColdData(handle, out var coldData, false) && coldData.DebugName != null
+                ? coldData.DebugName
+                : handle.ToString();
 #else
             return handle.ToString();
 #endif

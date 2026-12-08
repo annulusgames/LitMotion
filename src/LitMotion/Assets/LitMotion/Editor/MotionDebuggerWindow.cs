@@ -200,9 +200,10 @@ namespace LitMotion.Editor
                         GenericField("Skip Values During Delay", managedDataRef.SkipValuesDuringDelay);
 
                         EditorGUILayout.Space(4);
+                        MotionManager.TryGetColdData(item.Handle, out var coldData, false);
                         GenericField("State[0]", managedDataRef.State0);
-                        GenericField("State[1]", managedDataRef.State1);
-                        GenericField("State[2]", managedDataRef.State2);
+                        GenericField("State[1]", coldData.State1);
+                        GenericField("State[2]", coldData.State2);
                     }
 
                     using (new EditorGUILayout.VerticalScope(GUI.skin.box))
