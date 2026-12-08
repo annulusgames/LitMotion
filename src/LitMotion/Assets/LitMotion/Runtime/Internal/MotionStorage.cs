@@ -119,6 +119,13 @@ namespace LitMotion
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public void EnsureCapacity(int minimumCapacity)
         {
+            if (managedDataArray.Length < minimumCapacity)
+                GrowStorage(minimumCapacity);
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        void GrowStorage(int minimumCapacity)
+        {
             sparseSetCore.EnsureCapacity(minimumCapacity);
             ArrayHelper.EnsureCapacity(ref sparseIndexLookup, minimumCapacity);
             ArrayHelper.EnsureCapacity(ref coreArray, minimumCapacity);
@@ -127,9 +134,69 @@ namespace LitMotion
             ArrayHelper.EnsureCapacity(ref managedDataArray, minimumCapacity);
         }
 
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public MotionHandle Create(ref MotionBuilder<TValue, TOptions, TAdapter> builder, in MotionBindData bindData)
         {
             var buffer = builder.buffer;
+            const byte configuredFields = MotionBuilderBuffer<TValue, TOptions>.DirtyValueFields |
+                MotionBuilderBuffer<TValue, TOptions>.DirtyManagedFields;
+            if ((buffer.DirtyFlags & configuredFields) == 0)
+                return CreateDefault(buffer, in bindData);
+
+            return CreateConfigured(buffer, in bindData);
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        MotionHandle CreateDefault(MotionBuilderBuffer<TValue, TOptions> buffer, in MotionBindData bindData)
+        {
+            var values = new MotionValues<TValue> { Start = buffer.StartValue, End = buffer.EndValue };
+            var duration = buffer.Duration;
+            var options = default(TOptions);
+            if (bindData.UpdateAction != null)
+            {
+                var value = default(TAdapter).Evaluate(ref values.Start, ref values.End, ref options, new MotionEvaluationContext());
+                InvokeBinding(in bindData, in value);
+            }
+
+            var index = tail;
+            EnsureCapacity(index + 1);
+            // Unoccupied slots are cleared by removal and reset.
+            ref var data = ref coreArray[index];
+            data.State.Status = MotionStatus.Scheduled;
+            data.State.PlaybackSpeed = 1f;
+            data.Parameters.Duration = duration;
+            data.Parameters.Loops = 1;
+            valuesArray[index] = values;
+
+            if (bindData.UpdateAction != null)
+            {
+                optionsArray[index] = options;
+                ref var managed = ref managedDataArray[index];
+                managed.UpdateAction = bindData.UpdateAction;
+                managed.StateCount = bindData.StateCount;
+                if (bindData.State0 != null) managed.State0 = bindData.State0;
+                if (bindData.State1 != null) managed.State1 = bindData.State1;
+                if (bindData.State2 != null) managed.State2 = bindData.State2;
+            }
+
+            return Register(index);
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        static void InvokeBinding(in MotionBindData bindData, in TValue value)
+        {
+            var action = bindData.UpdateAction;
+            switch (bindData.StateCount)
+            {
+                case 0: UnsafeUtility.As<object, Action<TValue>>(ref action).Invoke(value); break;
+                case 1: UnsafeUtility.As<object, Action<TValue, object>>(ref action).Invoke(value, bindData.State0); break;
+                case 2: UnsafeUtility.As<object, Action<TValue, object, object>>(ref action).Invoke(value, bindData.State0, bindData.State1); break;
+                case 3: UnsafeUtility.As<object, Action<TValue, object, object, object>>(ref action).Invoke(value, bindData.State0, bindData.State1, bindData.State2); break;
+            }
+        }
+
+        MotionHandle CreateConfigured(MotionBuilderBuffer<TValue, TOptions> buffer, in MotionBindData bindData)
+        {
             var parameters = new MotionData.MotionParameters
             {
                 TimeKind = buffer.TimeKind,
