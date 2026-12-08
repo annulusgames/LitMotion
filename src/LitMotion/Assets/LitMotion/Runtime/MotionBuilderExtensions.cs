@@ -39,6 +39,7 @@ namespace LitMotion
             var options = builder.buffer.Options;
             options.RoundingMode = roundingMode;
             builder.buffer.Options = options;
+            builder.buffer.DirtyFlags |= MotionBuilderBuffer<TValue, IntegerOptions>.DirtyValueFields;
             return builder;
         }
 
@@ -57,6 +58,7 @@ namespace LitMotion
             var options = builder.buffer.Options;
             options.Frequency = frequency;
             builder.buffer.Options = options;
+            builder.buffer.DirtyFlags |= MotionBuilderBuffer<TValue, PunchOptions>.DirtyValueFields;
             return builder;
         }
 
@@ -75,6 +77,7 @@ namespace LitMotion
             var options = builder.buffer.Options;
             options.DampingRatio = dampingRatio;
             builder.buffer.Options = options;
+            builder.buffer.DirtyFlags |= MotionBuilderBuffer<TValue, PunchOptions>.DirtyValueFields;
             return builder;
         }
 
@@ -88,6 +91,7 @@ namespace LitMotion
             var options = builder.buffer.Options;
             options.ShakeMode = shakeMode;
             builder.buffer.Options = options;
+            builder.buffer.DirtyFlags |= MotionBuilderBuffer<TValue, ShakeOptions>.DirtyValueFields;
             return builder;
         }
 
@@ -106,6 +110,7 @@ namespace LitMotion
             var options = builder.buffer.Options;
             options.Frequency = frequency;
             builder.buffer.Options = options;
+            builder.buffer.DirtyFlags |= MotionBuilderBuffer<TValue, ShakeOptions>.DirtyValueFields;
             return builder;
         }
 
@@ -124,6 +129,7 @@ namespace LitMotion
             var options = builder.buffer.Options;
             options.DampingRatio = dampingRatio;
             builder.buffer.Options = options;
+            builder.buffer.DirtyFlags |= MotionBuilderBuffer<TValue, ShakeOptions>.DirtyValueFields;
             return builder;
         }
 
@@ -142,6 +148,7 @@ namespace LitMotion
             var options = builder.buffer.Options;
             options.RandomSeed = seed;
             builder.buffer.Options = options;
+            builder.buffer.DirtyFlags |= MotionBuilderBuffer<TValue, ShakeOptions>.DirtyValueFields;
             return builder;
         }
 
@@ -160,6 +167,7 @@ namespace LitMotion
             var options = builder.buffer.Options;
             options.RichTextEnabled = richTextEnabled;
             builder.buffer.Options = options;
+            builder.buffer.DirtyFlags |= MotionBuilderBuffer<TValue, StringOptions>.DirtyValueFields;
             return builder;
         }
 
@@ -178,6 +186,7 @@ namespace LitMotion
             var options = builder.buffer.Options;
             options.RandomSeed = seed;
             builder.buffer.Options = options;
+            builder.buffer.DirtyFlags |= MotionBuilderBuffer<TValue, StringOptions>.DirtyValueFields;
             return builder;
         }
 
@@ -198,6 +207,7 @@ namespace LitMotion
             var options = builder.buffer.Options;
             options.ScrambleMode = scrambleMode;
             builder.buffer.Options = options;
+            builder.buffer.DirtyFlags |= MotionBuilderBuffer<TValue, StringOptions>.DirtyValueFields;
 
             return builder;
         }
@@ -218,6 +228,7 @@ namespace LitMotion
             options.ScrambleMode = ScrambleMode.Custom;
             options.CustomScrambleChars = customScrambleChars;
             builder.buffer.Options = options;
+            builder.buffer.DirtyFlags |= MotionBuilderBuffer<TValue, StringOptions>.DirtyValueFields;
             return builder;
         }
     }

@@ -31,6 +31,8 @@ namespace LitMotion
             where TAdapter : unmanaged, IMotionAdapter<TValue, TOptions>
         {
             builder.buffer.TimeKind = timeKind;
+            if (timeKind != MotionTimeKind.Time)
+                builder.buffer.DirtyFlags |= MotionBuilderBuffer<TValue, TOptions>.DirtyValueFields;
 
 #if UNITY_EDITOR
             if (!EditorApplication.isPlaying)
