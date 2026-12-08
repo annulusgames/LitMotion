@@ -78,6 +78,7 @@ namespace LitMotion
         NativeArray<TValue> updateOutput;
         int tail;
         int customEaseCount;
+        int resetVersion;
 
         public MotionStorage(int id)
         {
@@ -546,6 +547,7 @@ namespace LitMotion
                 : default;
             if (applyValue)
             {
+                var versionBeforeCallback = resetVersion;
                 try
                 {
                     managedData.UpdateUnsafe(result);
@@ -553,10 +555,21 @@ namespace LitMotion
                 catch (Exception ex)
                 {
                     MotionDispatcher.GetUnhandledExceptionHandler()?.Invoke(ex);
-                    if (managedData.CancelOnError)
+                    // Reset can reuse the same handle, and callbacks can move or resize the current row.
+                    if (versionBeforeCallback != resetVersion) return;
+                    var currentSlot = sparseSetCore.GetSlotRefUnchecked(handle.Index);
+                    var currentIndex = currentSlot.DenseIndex;
+                    if (IsDenseIndexOutOfRange(currentIndex) || IsInvalidVersion(currentSlot.Version, handle)) return;
+
+                    ref var currentState = ref coreArray[currentIndex].State;
+                    if (currentState.Status is MotionStatus.Canceled or MotionStatus.Disposed) return;
+
+                    ref var currentManagedData = ref managedDataArray[currentIndex];
+                    if (currentManagedData.CancelOnError)
                     {
-                        state.Status = MotionStatus.Canceled;
-                        managedData.InvokeOnCancel();
+                        currentState.Status = MotionStatus.Canceled;
+                        currentState.PendingOutputIndex = 0;
+                        currentManagedData.InvokeOnCancel();
                         return;
                     }
                 }
@@ -654,6 +667,7 @@ namespace LitMotion
 
         public void Reset()
         {
+            resetVersion++;
             ReleaseUpdateOutput();
             sparseSetCore.Reset();
             sparseIndexLookup.AsSpan().Clear();

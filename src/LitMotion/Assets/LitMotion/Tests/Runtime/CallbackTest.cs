@@ -69,6 +69,56 @@ namespace LitMotion.Tests.Runtime
         }
 
         [Test]
+        public void Test_SeekCancelsOnErrorAfterStorageGrowth()
+        {
+            var dispatcher = new ManualMotionDispatcher();
+            var canceled = false;
+            var handle = LMotion.Create(0f, 1f, 1f)
+                .WithScheduler(dispatcher.Scheduler)
+                .WithImmediateBind(false)
+                .WithCancelOnError()
+                .WithOnCancel(() => canceled = true)
+                .Bind(_ =>
+                {
+                    dispatcher.EnsureStorageCapacity<float, NoOptions, Adapters.FloatMotionAdapter>(64);
+                    throw new Exception("Seek test error");
+                });
+
+            LogAssert.Expect(LogType.Exception, "Exception: Seek test error");
+            handle.Time = 0.5;
+
+            Assert.That(canceled, Is.True);
+            Assert.That(handle.IsActive(), Is.False);
+            dispatcher.Reset();
+        }
+
+        [Test]
+        public void Test_SeekErrorDoesNotCancelReplacementAfterReset()
+        {
+            var dispatcher = new ManualMotionDispatcher();
+            MotionHandle replacement = default;
+            var handle = LMotion.Create(0f, 1f, 1f)
+                .WithScheduler(dispatcher.Scheduler)
+                .WithImmediateBind(false)
+                .WithCancelOnError()
+                .Bind(_ =>
+                {
+                    dispatcher.Reset();
+                    replacement = LMotion.Create(0f, 1f, 1f)
+                        .WithScheduler(dispatcher.Scheduler)
+                        .WithCancelOnError()
+                        .RunWithoutBinding();
+                    throw new Exception("Seek test error after reset");
+                });
+
+            LogAssert.Expect(LogType.Exception, "Exception: Seek test error after reset");
+            handle.Time = 0.5;
+
+            Assert.That(replacement.IsActive(), Is.True);
+            dispatcher.Reset();
+        }
+
+        [Test]
         public void Test_CompleteOnCallback_Self()
         {
             LogAssert.Expect(LogType.Exception, "InvalidOperationException: Motion has already been canceled or completed.");
