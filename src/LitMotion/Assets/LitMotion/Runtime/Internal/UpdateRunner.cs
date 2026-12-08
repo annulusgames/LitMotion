@@ -8,7 +8,7 @@ namespace LitMotion
 {
     internal interface IUpdateRunner
     {
-        JobHandle ScheduleUpdate(in MotionUpdateFrame frame, ref NativeList<int> completedIndices);
+        JobHandle ScheduleUpdate(in MotionUpdateFrame frame);
         void FinalizeEvaluation();
         void ApplyUpdate(ulong order);
         void DiscardUpdate(ulong order);
@@ -42,13 +42,12 @@ namespace LitMotion
         {
             if (runners.IsEmpty) return;
             var frame = new MotionUpdateFrame(++updateOrder, time, unscaledTime, realtime, runners.Length > 1);
-            NativeList<int> completedIndices = default;
             NativeList<JobHandle> jobs = default;
             try
             {
                 foreach (var runner in runners)
                 {
-                    var job = runner.ScheduleUpdate(in frame, ref completedIndices);
+                    var job = runner.ScheduleUpdate(in frame);
                     if (job.Equals(default(JobHandle))) continue;
                     if (!jobs.IsCreated) jobs = new NativeList<JobHandle>(runners.Length, Allocator.Temp);
                     jobs.AddNoResize(job);
@@ -70,7 +69,6 @@ namespace LitMotion
             finally
             {
                 if (jobs.IsCreated) jobs.Dispose();
-                if (completedIndices.IsCreated) completedIndices.Dispose();
             }
         }
     }
@@ -111,7 +109,7 @@ namespace LitMotion
         bool RequiresScheduling(int count) => count > JobBatchSize &&
             (!IsFloatOrVector4Adapter || count > FloatAndVector4RunThreshold || storage.HasCustomEase);
 
-        public unsafe JobHandle ScheduleUpdate(in MotionUpdateFrame frame, ref NativeList<int> completedIndices)
+        public unsafe JobHandle ScheduleUpdate(in MotionUpdateFrame frame)
         {
             // A nested update replaces output from the outer update's finished jobs.
             DiscardPendingUpdate();
@@ -119,24 +117,25 @@ namespace LitMotion
             var count = storage.Count;
             if (count == 0)
             {
-                storage.ReleaseUpdateOutput();
+                storage.ReleaseUpdateBuffers();
                 return default;
             }
 
             batchOutput = storage.GetUpdateOutput(count);
             job.Output = batchOutput;
+            var completedIndices = storage.GetUpdateCompletedIndices();
+            job.CompletedIndexList = completedIndices.AsParallelWriter();
             bool schedule = RequiresScheduling(count);
             if (!schedule || !frame.CanOverlap)
             {
-                EvaluateImmediately(job, count, schedule, ref completedIndices);
+                EvaluateImmediately(job, count, schedule, completedIndices);
                 return default;
             }
 
-            batchCompletedIndices = new NativeList<int>(count, Allocator.TempJob);
+            batchCompletedIndices = completedIndices;
             job.CorePtr = (MotionData*)UnsafeUtility.PinGCArrayAndGetDataAddress(storage.CoreArray, out corePin);
             job.ValuesPtr = (MotionValues<TValue>*)UnsafeUtility.PinGCArrayAndGetDataAddress(storage.ValuesArray, out valuesPin);
             job.OptionsPtr = (TOptions*)UnsafeUtility.PinGCArrayAndGetDataAddress(storage.OptionsArray, out optionsPin);
-            job.CompletedIndexList = batchCompletedIndices.AsParallelWriter();
             batchJob = job.Schedule(count, JobBatchSize);
             return batchJob;
         }
@@ -148,8 +147,9 @@ namespace LitMotion
             ReleasePin(ref valuesPin);
             ReleasePin(ref optionsPin);
             if (!batchCompletedIndices.IsCreated) return;
-            if (batchCompletedIndices.Length > 0) storage.RemoveAll(batchCompletedIndices);
-            batchCompletedIndices.Dispose();
+            var completedIndices = batchCompletedIndices;
+            batchCompletedIndices = default;
+            if (completedIndices.Length > 0) storage.RemoveAll(completedIndices);
         }
 
         public void ApplyUpdate(ulong order)
@@ -196,16 +196,8 @@ namespace LitMotion
         }
 
         unsafe void EvaluateImmediately(MotionUpdateJob<TValue, TOptions, TAdapter> job, int count,
-            bool schedule, ref NativeList<int> completedIndices)
+            bool schedule, NativeList<int> completedIndices)
         {
-            if (!completedIndices.IsCreated)
-                completedIndices = new NativeList<int>(count, Allocator.TempJob);
-            else
-            {
-                completedIndices.Clear();
-                if (completedIndices.Capacity < count) completedIndices.Capacity = count;
-            }
-
             fixed (MotionData* corePtr = storage.GetCoreSpan())
             fixed (MotionValues<TValue>* valuesPtr = storage.GetValuesSpan())
             fixed (TOptions* optionsPtr = storage.GetOptionsSpan())
@@ -213,7 +205,6 @@ namespace LitMotion
                 job.CorePtr = corePtr;
                 job.ValuesPtr = valuesPtr;
                 job.OptionsPtr = optionsPtr;
-                job.CompletedIndexList = completedIndices.AsParallelWriter();
                 if (schedule) job.Schedule(count, JobBatchSize).Complete();
                 else job.Run(count);
             }
