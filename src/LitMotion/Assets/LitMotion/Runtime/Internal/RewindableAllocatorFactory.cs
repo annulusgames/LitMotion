@@ -56,6 +56,7 @@ namespace LitMotion
 #endif
         static void Dispose()
         {
+            MotionManager.ReleaseUpdateOutputs();
             while (allocators.TryPop(out var allocatorHelper))
             {
                 allocatorHelper.Allocator.Dispose();

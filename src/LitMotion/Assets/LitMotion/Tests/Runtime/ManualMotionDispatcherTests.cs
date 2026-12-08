@@ -55,6 +55,32 @@ namespace LitMotion.Tests.Runtime
         }
 
         [Test]
+        public void Test_UpdateOutputShrinksWithAPlayingMotionAndGrowsAgain()
+        {
+            var dispatcher = new ManualMotionDispatcher();
+            var storage = dispatcher.GetOrCreateRunner<float, NoOptions, FloatMotionAdapter>().Storage;
+            float value = 0;
+            LMotion.Create(0f, 10f, 10f).WithScheduler(dispatcher.Scheduler)
+                .WithEase(AnimationCurve.Linear(0f, 0f, 1f, 0.5f)).Bind(x => value = x);
+            for (int i = 0; i < 32; i++)
+                LMotion.Create(0f, 1f, 1f).WithScheduler(dispatcher.Scheduler).RunWithoutBinding();
+
+            dispatcher.Update(1);
+            Assert.That(storage.GetUpdateOutput(33).Length, Is.GreaterThanOrEqualTo(33));
+            dispatcher.Update(0);
+            dispatcher.Update(0);
+            Assert.That(storage.Count, Is.EqualTo(1));
+            Assert.That(storage.GetUpdateOutput(1).Length, Is.EqualTo(1));
+
+            for (int i = 0; i < 32; i++)
+                LMotion.Create(0f, 1f, 10f).WithScheduler(dispatcher.Scheduler).RunWithoutBinding();
+            dispatcher.Update(1);
+            Assert.That(storage.GetUpdateOutput(33).Length, Is.GreaterThanOrEqualTo(33));
+            Assert.That(value, Is.EqualTo(1f).Within(0.00001f));
+            dispatcher.Reset();
+        }
+
+        [Test]
         public void Test_BatchedUpdateDoesNotPublishSupersededOutput()
         {
             var dispatcher = new ManualMotionDispatcher();
