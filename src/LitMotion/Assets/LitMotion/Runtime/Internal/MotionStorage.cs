@@ -149,10 +149,12 @@ namespace LitMotion
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         MotionHandle CreateDefault(MotionBuilderBuffer<TValue, TOptions> buffer, in MotionBindData bindData)
         {
-            var values = new MotionValues<TValue> { Start = buffer.StartValue, End = buffer.EndValue };
+            MotionValues<TValue> values;
+            values.Start = buffer.StartValue;
+            values.End = buffer.EndValue;
             var duration = buffer.Duration;
             var options = default(TOptions);
-            if (bindData.UpdateAction != null)
+            if (buffer.ImmediateBind && bindData.UpdateAction != null)
             {
                 var value = default(TAdapter).Evaluate(ref values.Start, ref values.End, ref options, new MotionEvaluationContext());
                 InvokeBinding(in bindData, in value);
@@ -207,7 +209,9 @@ namespace LitMotion
                 Loops = buffer.Loops,
                 LoopType = buffer.LoopType,
             };
-            var values = new MotionValues<TValue> { Start = buffer.StartValue, End = buffer.EndValue };
+            MotionValues<TValue> values;
+            values.Start = buffer.StartValue;
+            values.End = buffer.EndValue;
             var options = buffer.Options;
             var managed = new ManagedMotionData
             {
@@ -234,7 +238,7 @@ namespace LitMotion
                 {
                     // Keep the curve snapshot valid even if user code rewinds the storage allocator.
                     using var snapshot = new NativeCurve(curve, Allocator.Temp);
-                    InvokeImmediate(in managed, ref values, ref options, curve.Evaluate(0f));
+                    InvokeImmediate(in bindData, ref values, ref options, curve.Evaluate(0f));
                     parameters.AnimationCurve = new NativeCurve(allocator.Allocator.Handle);
                     parameters.AnimationCurve.CopyFrom(in snapshot);
                 }
@@ -245,7 +249,7 @@ namespace LitMotion
             }
             else if (immediateBind)
             {
-                InvokeImmediate(in managed, ref values, ref options, EaseUtility.Evaluate(0f, parameters.Ease));
+                InvokeImmediate(in bindData, ref values, ref options, EaseUtility.Evaluate(0f, parameters.Ease));
             }
 
             var index = tail;
@@ -260,11 +264,11 @@ namespace LitMotion
             return Register(index);
         }
 
-        static void InvokeImmediate(in ManagedMotionData managed, ref MotionValues<TValue> values, ref TOptions options, float progress)
+        static void InvokeImmediate(in MotionBindData bindData, ref MotionValues<TValue> values, ref TOptions options, float progress)
         {
-            var data = managed;
-            data.UpdateUnsafe(default(TAdapter).Evaluate(ref values.Start, ref values.End, ref options,
-                new MotionEvaluationContext { Progress = progress }));
+            var value = default(TAdapter).Evaluate(ref values.Start, ref values.End, ref options,
+                new MotionEvaluationContext { Progress = progress });
+            InvokeBinding(in bindData, in value);
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
