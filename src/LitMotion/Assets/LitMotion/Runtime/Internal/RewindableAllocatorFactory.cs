@@ -31,7 +31,7 @@ namespace LitMotion
             return allocatorHelper;
         }
 
-        static void Initialize()
+        internal static void Initialize()
         {
             if (!isInitialized)
             {

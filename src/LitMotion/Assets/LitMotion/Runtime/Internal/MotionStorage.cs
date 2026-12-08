@@ -62,6 +62,7 @@ namespace LitMotion
         public int Id { get; }
         public int Count => tail;
         public bool HasCustomEase => customEaseCount > 0;
+        internal bool HasCurveAllocator { get; private set; }
 
         internal MotionData[] CoreArray => coreArray;
         internal MotionValues<TValue>[] ValuesArray => valuesArray;
@@ -84,7 +85,18 @@ namespace LitMotion
         public MotionStorage(int id)
         {
             Id = id;
-            allocator = RewindableAllocatorFactory.CreateAllocator();
+            RewindableAllocatorFactory.Initialize();
+        }
+
+        AllocatorManager.AllocatorHandle GetCurveAllocator()
+        {
+            if (!HasCurveAllocator)
+            {
+                allocator = RewindableAllocatorFactory.CreateAllocator();
+                HasCurveAllocator = true;
+            }
+
+            return allocator.Allocator.Handle;
         }
 
         internal NativeArray<TValue> GetUpdateOutput(int count)
@@ -253,12 +265,12 @@ namespace LitMotion
                     // Keep the curve snapshot valid even if user code rewinds the storage allocator.
                     using var snapshot = new NativeCurve(curve, Allocator.Temp);
                     InvokeImmediate(in bindData, ref values, ref options, curve.Evaluate(0f));
-                    parameters.AnimationCurve = new NativeCurve(allocator.Allocator.Handle);
+                    parameters.AnimationCurve = new NativeCurve(GetCurveAllocator());
                     parameters.AnimationCurve.CopyFrom(in snapshot);
                 }
                 else
                 {
-                    parameters.AnimationCurve = new NativeCurve(curve, allocator.Allocator.Handle);
+                    parameters.AnimationCurve = new NativeCurve(curve, GetCurveAllocator());
                 }
             }
             else if (immediateBind)
@@ -690,7 +702,7 @@ namespace LitMotion
             managedDataArray.AsSpan().Clear();
             tail = 0;
             customEaseCount = 0;
-            allocator.Allocator.Rewind();
+            if (HasCurveAllocator) allocator.Allocator.Rewind();
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]

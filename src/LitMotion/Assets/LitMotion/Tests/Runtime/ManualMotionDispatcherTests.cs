@@ -310,6 +310,28 @@ namespace LitMotion.Tests.Runtime
         }
 
         [Test]
+        public void Test_CurveAllocatorIsCreatedOnlyForCustomEase()
+        {
+            var dispatcher = new ManualMotionDispatcher();
+            var storage = dispatcher.GetOrCreateRunner<float, NoOptions, FloatMotionAdapter>().Storage;
+            Assert.That(storage.HasCurveAllocator, Is.False);
+
+            LMotion.Create(0f, 1f, 1f).WithScheduler(dispatcher.Scheduler)
+                .WithEase(Ease.InQuad).RunWithoutBinding();
+            dispatcher.Update(0.25);
+            dispatcher.Reset();
+            Assert.That(storage.HasCurveAllocator, Is.False);
+
+            var value = 0f;
+            LMotion.Create(0f, 1f, 1f).WithScheduler(dispatcher.Scheduler)
+                .WithEase(AnimationCurve.Linear(0f, 0f, 1f, 1f)).Bind(x => value = x);
+            Assert.That(storage.HasCurveAllocator, Is.True);
+            dispatcher.Update(0.5);
+            Assert.That(value, Is.EqualTo(0.5f).Within(0.00001f));
+            dispatcher.Reset();
+        }
+
+        [Test]
         public void Test_CustomEaseTrackingAfterRemovalAndReset()
         {
             var dispatcher = new ManualMotionDispatcher();
