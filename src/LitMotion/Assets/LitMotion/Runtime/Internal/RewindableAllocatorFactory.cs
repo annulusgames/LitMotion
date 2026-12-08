@@ -43,6 +43,7 @@ namespace LitMotion
 #endif
 #elif UNITY_EDITOR
                 AssemblyReloadEvents.beforeAssemblyReload += Dispose;
+                EditorApplication.quitting += Dispose;
 #else
                 UnityEngine.Application.quitting += Dispose;
 #endif

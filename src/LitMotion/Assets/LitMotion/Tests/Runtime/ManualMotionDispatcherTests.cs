@@ -94,9 +94,11 @@ namespace LitMotion.Tests.Runtime
             dispatcher.Reset();
         }
 
-        [TestCase(1)]
-        [TestCase(17)]
-        public void Test_NestedUpdateSupersedesEarlierOutput(int count)
+        [TestCase(1, 0)]
+        [TestCase(17, 0)]
+        [TestCase(1, 64)]
+        [TestCase(17, 64)]
+        public void Test_NestedUpdateSupersedesEarlierOutput(int count, int growth)
         {
             var dispatcher = new ManualMotionDispatcher();
             bool nested = false;
@@ -106,6 +108,8 @@ namespace LitMotion.Tests.Runtime
                 {
                     if (nested) return;
                     nested = true;
+                    for (int i = 0; i < growth; i++)
+                        LMotion.Create(0d, 1d, 1f).WithScheduler(dispatcher.Scheduler).RunWithoutBinding();
                     dispatcher.Update(0.5);
                 });
             LMotion.Create(Vector3.zero, Vector3.one, 1f).WithScheduler(dispatcher.Scheduler)

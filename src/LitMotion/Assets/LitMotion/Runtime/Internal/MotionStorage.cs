@@ -67,6 +67,7 @@ namespace LitMotion
         TOptions[] optionsArray = new TOptions[InitialCapacity];
         ManagedMotionData[] managedDataArray = new ManagedMotionData[InitialCapacity];
         AllocatorHelper<RewindableAllocator> allocator;
+        NativeList<TValue> updateOutput;
         int tail;
         int customEaseCount;
 
@@ -74,6 +75,20 @@ namespace LitMotion
         {
             Id = id;
             allocator = RewindableAllocatorFactory.CreateAllocator();
+        }
+
+        internal NativeArray<TValue> GetUpdateOutput(int count)
+        {
+            if (!updateOutput.IsCreated)
+                updateOutput = new NativeList<TValue>(count, allocator.Allocator.Handle);
+            if (updateOutput.Length < count)
+                updateOutput.ResizeUninitialized(count);
+            return updateOutput.AsArray();
+        }
+
+        internal void ReleaseUpdateOutput()
+        {
+            if (updateOutput.IsCreated) updateOutput.Dispose();
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -562,6 +577,7 @@ namespace LitMotion
 
         public void Reset()
         {
+            ReleaseUpdateOutput();
             sparseSetCore.Reset();
             sparseIndexLookup.AsSpan().Clear();
             coreArray.AsSpan().Clear();
