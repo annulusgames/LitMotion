@@ -103,6 +103,7 @@ namespace LitMotion
             buffer.SkipValuesDuringDelay = settings.SkipValuesDuringDelay;
             buffer.ImmediateBind = settings.ImmediateBind;
             buffer.Scheduler = settings.Scheduler;
+            buffer.DirtyFlags = MotionBuilderBuffer<TValue, TOptions>.DirtyAll;
             return new MotionBuilder<TValue, TOptions, TAdapter>(buffer);
         }
     }

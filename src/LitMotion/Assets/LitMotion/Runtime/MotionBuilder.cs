@@ -19,6 +19,15 @@ using Unity.Scripting.LifecycleManagement;
 
 namespace LitMotion
 {
+    internal struct MotionBindData
+    {
+        public byte StateCount;
+        public object UpdateAction;
+        public object State0;
+        public object State1;
+        public object State2;
+    }
+
 #if UNITY_7000_0_OR_NEWER
     [NoAutoStaticsCleanup] // Managed object pool; safe to reuse between Play mode sessions.
 #endif
@@ -26,66 +35,98 @@ namespace LitMotion
         where TValue : unmanaged
         where TOptions : unmanaged, IMotionOptions
     {
+        public const byte DirtyValueFields = 1 << 0;
+        public const byte DirtyManagedFields = 1 << 1;
+        public const byte DirtyScheduler = 1 << 2;
+        public const byte DirtyBinding = 1 << 3;
+        public const byte DirtyImmediateBind = 1 << 4;
+        public const byte DirtyAll = DirtyValueFields | DirtyManagedFields | DirtyScheduler | DirtyImmediateBind;
+
         static MotionBuilderBuffer<TValue, TOptions> PoolRoot = new();
 
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static MotionBuilderBuffer<TValue, TOptions> Rent()
         {
-            MotionBuilderBuffer<TValue, TOptions> result;
-            if (PoolRoot == null)
+            var result = PoolRoot;
+            if (result == null)
             {
-                result = new();
+                return RentSlow();
             }
-            else
-            {
-                result = PoolRoot;
-                PoolRoot = PoolRoot.NextNode;
-                result.NextNode = null;
-            }
+            var next = result.NextNode;
+            PoolRoot = next;
+            if (next != null) result.NextNode = null;
             return result;
         }
 
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static MotionBuilderBuffer<TValue, TOptions> RentSlow()
+        {
+            return new();
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static void Return(MotionBuilderBuffer<TValue, TOptions> buffer)
         {
             buffer.Version++;
-            buffer.ImmediateBind = true;
-
-            // Both builder creation paths overwrite the endpoints and duration.
-            buffer.Options = default;
-
-            buffer.Ease = default;
-            buffer.AnimationCurve = default;
-            buffer.TimeKind = default;
-            buffer.Delay = default;
-            buffer.Loops = 1;
-            buffer.LoopType = default;
-
-            buffer.State0 = default;
-            buffer.State1 = default;
-            buffer.State2 = default;
-            buffer.StateCount = default;
-
-            buffer.UpdateAction = default;
-            buffer.OnLoopCompleteAction = default;
-            buffer.OnCompleteAction = default;
-            buffer.OnCancelAction = default;
-
-            buffer.CancelOnError = default;
-            buffer.SkipValuesDuringDelay = default;
-
-            buffer.Scheduler = default;
-
-#if LITMOTION_DEBUG
-            buffer.DebugName = default;
-#endif
+            if (buffer.DirtyFlags != 0)
+            {
+                ResetDirtyFields(buffer);
+            }
 
             if (buffer.Version != ushort.MaxValue)
             {
-                buffer.NextNode = PoolRoot;
+                var root = PoolRoot;
+                if (root != null) buffer.NextNode = root;
                 PoolRoot = buffer;
             }
         }
 
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static void ResetDirtyFields(MotionBuilderBuffer<TValue, TOptions> buffer)
+        {
+            var flags = buffer.DirtyFlags;
+            buffer.DirtyFlags = 0;
+
+            if ((flags & DirtyValueFields) != 0)
+            {
+                buffer.Options = default;
+                buffer.Ease = default;
+                buffer.TimeKind = default;
+                buffer.Delay = default;
+                buffer.DelayType = default;
+                buffer.Loops = 1;
+                buffer.LoopType = default;
+                buffer.CancelOnError = default;
+                buffer.SkipValuesDuringDelay = default;
+            }
+
+            if ((flags & DirtyManagedFields) != 0)
+            {
+                if (buffer.AnimationCurve != null) buffer.AnimationCurve = null;
+                if (buffer.OnLoopCompleteAction != null) buffer.OnLoopCompleteAction = null;
+                if (buffer.OnCompleteAction != null) buffer.OnCompleteAction = null;
+                if (buffer.OnCancelAction != null) buffer.OnCancelAction = null;
+
+#if LITMOTION_DEBUG
+                if (buffer.DebugName != null) buffer.DebugName = null;
+#endif
+            }
+
+            if ((flags & DirtyBinding) != 0)
+            {
+                buffer.UpdateAction = null;
+                if (buffer.State0 != null) buffer.State0 = null;
+                if (buffer.State1 != null) buffer.State1 = null;
+                if (buffer.State2 != null) buffer.State2 = null;
+                buffer.StateCount = 0;
+            }
+
+            if ((flags & DirtyImmediateBind) != 0) buffer.ImmediateBind = true;
+            if ((flags & DirtyScheduler) != 0) buffer.Scheduler = null;
+        }
+
         public ushort Version;
+        public byte DirtyFlags;
         public MotionBuilderBuffer<TValue, TOptions> NextNode;
         public TValue StartValue;
         public TValue EndValue;
@@ -128,6 +169,7 @@ namespace LitMotion
         where TOptions : unmanaged, IMotionOptions
         where TAdapter : unmanaged, IMotionAdapter<TValue, TOptions>
     {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal MotionBuilder(MotionBuilderBuffer<TValue, TOptions> buffer)
         {
             this.buffer = buffer;
@@ -148,6 +190,7 @@ namespace LitMotion
             CheckEaseType(ease);
             CheckBuffer();
             buffer.Ease = ease;
+            buffer.DirtyFlags |= MotionBuilderBuffer<TValue, TOptions>.DirtyValueFields;
             return this;
         }
 
@@ -162,6 +205,8 @@ namespace LitMotion
             CheckBuffer();
             buffer.AnimationCurve = animationCurve;
             buffer.Ease = Ease.CustomAnimationCurve;
+            buffer.DirtyFlags |= MotionBuilderBuffer<TValue, TOptions>.DirtyValueFields |
+                MotionBuilderBuffer<TValue, TOptions>.DirtyManagedFields;
             return this;
         }
 
@@ -179,6 +224,7 @@ namespace LitMotion
             buffer.Delay = delay;
             buffer.DelayType = delayType;
             buffer.SkipValuesDuringDelay = skipValuesDuringDelay;
+            buffer.DirtyFlags |= MotionBuilderBuffer<TValue, TOptions>.DirtyValueFields;
             return this;
         }
 
@@ -194,6 +240,7 @@ namespace LitMotion
             CheckBuffer();
             buffer.Loops = loops;
             buffer.LoopType = loopType;
+            buffer.DirtyFlags |= MotionBuilderBuffer<TValue, TOptions>.DirtyValueFields;
             return this;
         }
 
@@ -207,6 +254,7 @@ namespace LitMotion
         {
             CheckBuffer();
             buffer.Options = options;
+            buffer.DirtyFlags |= MotionBuilderBuffer<TValue, TOptions>.DirtyValueFields;
             return this;
         }
 
@@ -220,6 +268,7 @@ namespace LitMotion
         {
             CheckBuffer();
             buffer.OnCancelAction += callback;
+            buffer.DirtyFlags |= MotionBuilderBuffer<TValue, TOptions>.DirtyManagedFields;
             return this;
         }
 
@@ -233,6 +282,7 @@ namespace LitMotion
         {
             CheckBuffer();
             buffer.OnCompleteAction += callback;
+            buffer.DirtyFlags |= MotionBuilderBuffer<TValue, TOptions>.DirtyManagedFields;
             return this;
         }
 
@@ -246,6 +296,7 @@ namespace LitMotion
         {
             CheckBuffer();
             buffer.OnLoopCompleteAction += callback;
+            buffer.DirtyFlags |= MotionBuilderBuffer<TValue, TOptions>.DirtyManagedFields;
             return this;
         }
 
@@ -259,6 +310,7 @@ namespace LitMotion
         {
             CheckBuffer();
             buffer.CancelOnError = cancelOnError;
+            buffer.DirtyFlags |= MotionBuilderBuffer<TValue, TOptions>.DirtyValueFields;
             return this;
         }
 
@@ -272,6 +324,7 @@ namespace LitMotion
         {
             CheckBuffer();
             buffer.ImmediateBind = immediateBind;
+            buffer.DirtyFlags |= MotionBuilderBuffer<TValue, TOptions>.DirtyImmediateBind;
             return this;
         }
 
@@ -285,6 +338,7 @@ namespace LitMotion
         {
             CheckBuffer();
             buffer.Scheduler = scheduler;
+            buffer.DirtyFlags |= MotionBuilderBuffer<TValue, TOptions>.DirtyScheduler;
             return this;
         }
 
@@ -299,6 +353,7 @@ namespace LitMotion
 #if LITMOTION_DEBUG
             CheckBuffer();
             buffer.DebugName = debugName;
+            buffer.DirtyFlags |= MotionBuilderBuffer<TValue, TOptions>.DirtyManagedFields;
 #endif
             return this;
         }
@@ -311,7 +366,8 @@ namespace LitMotion
         public MotionHandle RunWithoutBinding()
         {
             CheckBuffer();
-            return ScheduleMotion();
+            MotionBindData bindData = default;
+            return ScheduleMotion(in bindData);
         }
 
         /// <summary>
@@ -323,8 +379,12 @@ namespace LitMotion
         public MotionHandle Bind(Action<TValue> action)
         {
             CheckBuffer();
-            SetCallbackData(action);
-            return ScheduleMotion();
+            var bindData = new MotionBindData
+            {
+                StateCount = 0,
+                UpdateAction = action,
+            };
+            return ScheduleMotion(in bindData);
         }
 
         /// <summary>
@@ -339,8 +399,13 @@ namespace LitMotion
             where TState : class
         {
             CheckBuffer();
-            SetCallbackData(state, action);
-            return ScheduleMotion();
+            var bindData = new MotionBindData
+            {
+                StateCount = 1,
+                UpdateAction = action,
+                State0 = state,
+            };
+            return ScheduleMotion(in bindData);
         }
 
         /// <summary>
@@ -358,8 +423,14 @@ namespace LitMotion
             where TState1 : class
         {
             CheckBuffer();
-            SetCallbackData(state0, state1, action);
-            return ScheduleMotion();
+            var bindData = new MotionBindData
+            {
+                StateCount = 2,
+                UpdateAction = action,
+                State0 = state0,
+                State1 = state1,
+            };
+            return ScheduleMotion(in bindData);
         }
 
         /// <summary>
@@ -380,8 +451,15 @@ namespace LitMotion
             where TState2 : class
         {
             CheckBuffer();
-            SetCallbackData(state0, state1, state2, action);
-            return ScheduleMotion();
+            var bindData = new MotionBindData
+            {
+                StateCount = 3,
+                UpdateAction = action,
+                State0 = state0,
+                State1 = state1,
+                State2 = state2,
+            };
+            return ScheduleMotion(in bindData);
         }
 
         /// <summary>
@@ -414,38 +492,38 @@ namespace LitMotion
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal MotionHandle ScheduleMotion()
         {
+            var bindData = GetCallbackData();
+            return ScheduleMotion(in bindData);
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal readonly MotionBindData GetCallbackData()
+        {
+            return new MotionBindData
+            {
+                StateCount = buffer.StateCount,
+                UpdateAction = buffer.UpdateAction,
+                State0 = buffer.StateCount >= 1 ? buffer.State0 : null,
+                State1 = buffer.StateCount >= 2 ? buffer.State1 : null,
+                State2 = buffer.StateCount >= 3 ? buffer.State2 : null,
+            };
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal MotionHandle ScheduleMotion(in MotionBindData bindData)
+        {
+            var scheduler = buffer.Scheduler;
             MotionHandle handle;
 
-            if (buffer.Scheduler == null)
-            {
 #if UNITY_EDITOR
-                if (!UnityEditor.EditorApplication.isPlaying)
-                {
-                    handle = EditorMotionDispatcher.Schedule(ref this);
-                }
-                else if (MotionScheduler.DefaultScheduler == MotionScheduler.Update) // avoid virtual method call
-                {
-                    handle = MotionDispatcher.ScheduleUpdate(ref this);
-                }
-                else
-                {
-                    handle = MotionScheduler.DefaultScheduler.Schedule(ref this);
-                }
-#else
-                if (MotionScheduler.DefaultScheduler == MotionScheduler.Update) // avoid virtual method call
-                {
-                    handle = MotionDispatcher.ScheduleUpdate(ref this);
-                }
-                else
-                {
-                    handle = MotionScheduler.DefaultScheduler.Schedule(ref this);
-                }
-#endif
-            }
+            if (scheduler == null && !UnityEditor.EditorApplication.isPlaying)
+                handle = EditorMotionDispatcher.Schedule(ref this, in bindData);
             else
-            {
-                handle = buffer.Scheduler.Schedule(ref this);
-            }
+#endif
+            if (scheduler == null && MotionScheduler.DefaultScheduler == MotionScheduler.Update)
+                handle = MotionDispatcher.ScheduleUpdate(ref this, in bindData);
+            else
+                handle = ScheduleWithScheduler(scheduler ?? MotionScheduler.DefaultScheduler, in bindData);
 
             if (MotionDebugger.Enabled)
             {
@@ -457,9 +535,33 @@ namespace LitMotion
             return handle;
         }
 
+        MotionHandle ScheduleWithScheduler(IMotionScheduler scheduler, in MotionBindData bindData)
+        {
+            if (scheduler is PlayerLoopMotionScheduler playerLoop)
+                return playerLoop.Schedule(ref this, in bindData);
+            if (scheduler is ManualMotionDispatcherScheduler manual)
+                return manual.Schedule(ref this, in bindData);
+
+            SetCallbackData(in bindData);
+            return scheduler.Schedule(ref this);
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        readonly void SetCallbackData(in MotionBindData bindData)
+        {
+            if (bindData.UpdateAction == null && buffer.UpdateAction == null && buffer.StateCount == 0) return;
+            buffer.StateCount = bindData.StateCount;
+            if (bindData.State0 != null || buffer.State0 != null) buffer.State0 = bindData.State0;
+            if (bindData.State1 != null || buffer.State1 != null) buffer.State1 = bindData.State1;
+            if (bindData.State2 != null || buffer.State2 != null) buffer.State2 = bindData.State2;
+            buffer.UpdateAction = bindData.UpdateAction;
+            buffer.DirtyFlags |= MotionBuilderBuffer<TValue, TOptions>.DirtyBinding;
+        }
+
         /// <summary>
         /// Dispose this builder. You need to call this manually after calling Preserve or if you have never created a motion data.
         /// </summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public void Dispose()
         {
             if (buffer == null) return;
@@ -472,6 +574,7 @@ namespace LitMotion
         {
             buffer.StateCount = 0;
             buffer.UpdateAction = action;
+            buffer.DirtyFlags |= MotionBuilderBuffer<TValue, TOptions>.DirtyBinding;
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -481,6 +584,7 @@ namespace LitMotion
             buffer.StateCount = 1;
             buffer.State0 = state;
             buffer.UpdateAction = action;
+            buffer.DirtyFlags |= MotionBuilderBuffer<TValue, TOptions>.DirtyBinding;
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -492,6 +596,7 @@ namespace LitMotion
             buffer.State0 = state0;
             buffer.State1 = state1;
             buffer.UpdateAction = action;
+            buffer.DirtyFlags |= MotionBuilderBuffer<TValue, TOptions>.DirtyBinding;
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -505,18 +610,31 @@ namespace LitMotion
             buffer.State1 = state1;
             buffer.State2 = state2;
             buffer.UpdateAction = action;
+            buffer.DirtyFlags |= MotionBuilderBuffer<TValue, TOptions>.DirtyBinding;
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         readonly void CheckBuffer()
         {
-            if (buffer == null || buffer.Version != version) throw new InvalidOperationException("MotionBuilder is either not initialized or has already run a Build (or Bind).");
+            if (buffer == null || buffer.Version != version) ThrowInvalidBuffer();
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static void ThrowInvalidBuffer()
+        {
+            throw new InvalidOperationException("MotionBuilder is either not initialized or has already run a Build (or Bind).");
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         readonly void CheckEaseType(Ease ease)
         {
-            if (ease is Ease.CustomAnimationCurve) throw new ArgumentException($"Ease.{ease} cannot be specified directly.");
+            if (ease is Ease.CustomAnimationCurve) ThrowInvalidEaseType(ease);
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static void ThrowInvalidEaseType(Ease ease)
+        {
+            throw new ArgumentException($"Ease.{ease} cannot be specified directly.");
         }
     }
 }

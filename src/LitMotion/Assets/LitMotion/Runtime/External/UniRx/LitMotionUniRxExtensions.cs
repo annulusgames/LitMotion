@@ -24,8 +24,8 @@ namespace LitMotion
         {
             var subject = new Subject<TValue>();
             builder.SetCallbackData(subject, static (x, subject) => subject.OnNext(x));
-            builder.buffer.OnCompleteAction += () => subject.OnCompleted();
-            builder.buffer.OnCancelAction += () => subject.OnCompleted();
+            builder.WithOnComplete(() => subject.OnCompleted())
+                .WithOnCancel(() => subject.OnCompleted());
             builder.ScheduleMotion();
             return subject;
         }
