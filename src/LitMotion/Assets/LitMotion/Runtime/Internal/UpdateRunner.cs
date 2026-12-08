@@ -117,9 +117,13 @@ namespace LitMotion
             DiscardPendingUpdate();
             var job = BeginUpdate(in frame);
             var count = storage.Count;
-            if (count == 0) return default;
+            if (count == 0)
+            {
+                storage.ReleaseUpdateOutput();
+                return default;
+            }
 
-            batchOutput = new NativeArray<TValue>(count, Allocator.TempJob, NativeArrayOptions.UninitializedMemory);
+            batchOutput = storage.GetUpdateOutput(count);
             job.Output = batchOutput;
             bool schedule = RequiresScheduling(count);
             if (!schedule || !frame.CanOverlap)
@@ -151,7 +155,7 @@ namespace LitMotion
         public void ApplyUpdate(ulong order)
         {
             if (order != currentUpdate || !batchOutput.IsCreated) return;
-            using var output = batchOutput;
+            var output = batchOutput;
             batchOutput = default;
             InvokeDelegates(output, order);
         }
@@ -166,7 +170,7 @@ namespace LitMotion
             if (!batchOutput.IsCreated) return;
             batchJob.Complete();
             FinalizeEvaluation();
-            batchOutput.Dispose();
+            batchOutput = default;
         }
 
         static void ReleasePin(ref ulong pin)
