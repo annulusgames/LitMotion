@@ -229,6 +229,17 @@ namespace LitMotion
 #endif
         }
 
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal static MotionHandle ScheduleUpdate<TValue, TOptions, TAdapter>(ref MotionBuilder<TValue, TOptions, TAdapter> builder)
+            where TValue : unmanaged
+            where TOptions : unmanaged, IMotionOptions
+            where TAdapter : unmanaged, IMotionAdapter<TValue, TOptions>
+        {
+            var runner = RunnerCache<TValue, TOptions, TAdapter>.update;
+            if (runner != null) return runner.Storage.Create(ref builder);
+            return Schedule(ref builder, PlayerLoopTiming.Update);
+        }
+
         internal static MotionHandle Schedule<TValue, TOptions, TAdapter>(ref MotionBuilder<TValue, TOptions, TAdapter> builder, PlayerLoopTiming playerLoopTiming)
             where TValue : unmanaged
             where TOptions : unmanaged, IMotionOptions
