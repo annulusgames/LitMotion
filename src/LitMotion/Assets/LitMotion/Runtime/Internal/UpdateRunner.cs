@@ -80,7 +80,8 @@ namespace LitMotion
         where TOptions : unmanaged, IMotionOptions
         where TAdapter : unmanaged, IMotionAdapter<TValue, TOptions>
     {
-        const int JobBatchSize = 16;
+        const int JobBatchSize = 64;
+        const int JobScheduleThreshold = 16;
         const int FloatAndVector4RunThreshold = 1024;
         static readonly bool IsFloatOrVector4Adapter =
             typeof(TAdapter) == typeof(FloatMotionAdapter) || typeof(TAdapter) == typeof(Vector4MotionAdapter);
@@ -108,7 +109,7 @@ namespace LitMotion
         }
 
         public MotionStorage<TValue, TOptions, TAdapter> Storage => storage;
-        bool RequiresScheduling(int count) => count > JobBatchSize &&
+        bool RequiresScheduling(int count) => count > JobScheduleThreshold &&
             (!IsFloatOrVector4Adapter || count > FloatAndVector4RunThreshold || storage.HasCustomEase);
 
         public unsafe JobHandle ScheduleUpdate(in MotionUpdateFrame frame, ref NativeList<int> completedIndices)
@@ -133,7 +134,7 @@ namespace LitMotion
             job.ValuesPtr = (MotionValues<TValue>*)UnsafeUtility.PinGCArrayAndGetDataAddress(storage.ValuesArray, out valuesPin);
             job.OptionsPtr = (TOptions*)UnsafeUtility.PinGCArrayAndGetDataAddress(storage.OptionsArray, out optionsPin);
             job.CompletedIndexList = batchCompletedIndices.AsParallelWriter();
-            batchJob = job.Schedule(count, JobBatchSize);
+            batchJob = job.ScheduleBatch(count, JobBatchSize);
             return batchJob;
         }
 
@@ -210,8 +211,8 @@ namespace LitMotion
                 job.ValuesPtr = valuesPtr;
                 job.OptionsPtr = optionsPtr;
                 job.CompletedIndexList = completedIndices.AsParallelWriter();
-                if (schedule) job.Schedule(count, JobBatchSize).Complete();
-                else job.Run(count);
+                if (schedule) job.ScheduleBatch(count, JobBatchSize).Complete();
+                else job.RunBatch(count);
             }
 
             if (completedIndices.Length > 0) storage.RemoveAll(completedIndices);

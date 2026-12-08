@@ -32,6 +32,8 @@ Adapterは状態を持つことができません。そのため余計なフィ�
 
 また、LitMotionは内部でジェネリックJobを使用します。そのためユーザー定義の型を使用する際には`RegisterGenericJobType`属性をアセンブリに追加してBurstが型を認識できるようにする必要があります。
 
+バッチジョブでも同じ登録属性を使用します。`MotionUpdateJob` を直接スケジュールするコードでは `ScheduleBatch` または `RunBatch` を使ってください。`Execute(startIndex, count)` は連続した範囲のモーションを処理します。このジョブを登録または呼び出すビルド済みアセンブリは、Unity がバッチジョブ用のメタデータを生成できるように再ビルドしてください。
+
 モーションに特別な状態を持たせたい場合には`IMotionOptions`を実装したunmanagedな構造体を定義します。以下はint型やlong型のモーションに使用される`IntegerOptions`の実装の一部です。
 
 ```cs
