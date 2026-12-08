@@ -49,11 +49,9 @@ namespace LitMotion
             buffer.Version++;
             buffer.ImmediateBind = true;
 
-            buffer.StartValue = default;
-            buffer.EndValue = default;
+            // Both builder creation paths overwrite the endpoints and duration.
             buffer.Options = default;
 
-            buffer.Duration = default;
             buffer.Ease = default;
             buffer.AnimationCurve = default;
             buffer.TimeKind = default;
