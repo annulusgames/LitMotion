@@ -25,6 +25,12 @@ namespace LitMotion
             MotionTypeCount++;
         }
 
+        internal static void ReleaseUpdateOutputs()
+        {
+            foreach (var storage in list.AsSpan())
+                storage.ReleaseUpdateOutput();
+        }
+
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static ref MotionData GetDataRef(MotionHandle handle, bool checkIsInSequence = true)
         {

@@ -15,6 +15,7 @@ using System.Runtime.CompilerServices;
 using LitMotion.Adapters;
 using LitMotion.Collections;
 using Unity.Collections;
+using Unity.Mathematics;
 
 namespace LitMotion
 {
@@ -40,6 +41,7 @@ namespace LitMotion
         void AddToSequence(MotionHandle handle, out double motionDuration, out float initialDelay);
         MotionDebugInfo GetDebugInfo(MotionHandle handle);
         void Reset();
+        void ReleaseUpdateOutput();
     }
 
     internal sealed class MotionStorage<TValue, TOptions, TAdapter> : IMotionStorage
@@ -67,7 +69,7 @@ namespace LitMotion
         TOptions[] optionsArray = new TOptions[InitialCapacity];
         ManagedMotionData[] managedDataArray = new ManagedMotionData[InitialCapacity];
         AllocatorHelper<RewindableAllocator> allocator;
-        NativeList<TValue> updateOutput;
+        NativeArray<TValue> updateOutput;
         int tail;
         int customEaseCount;
 
@@ -79,16 +81,22 @@ namespace LitMotion
 
         internal NativeArray<TValue> GetUpdateOutput(int count)
         {
-            if (!updateOutput.IsCreated)
-                updateOutput = new NativeList<TValue>(count, allocator.Allocator.Handle);
-            if (updateOutput.Length < count)
-                updateOutput.ResizeUninitialized(count);
-            return updateOutput.AsArray();
+            var capacity = updateOutput.Length;
+            if (count > capacity || count <= capacity / 4)
+            {
+                ReleaseUpdateOutput();
+                // A separate allocation lets a shrink return memory without invalidating live curves.
+                var newCapacity = math.max(count, math.ceilpow2(count));
+                updateOutput = new NativeArray<TValue>(newCapacity, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
+            }
+
+            return updateOutput;
         }
 
-        internal void ReleaseUpdateOutput()
+        public void ReleaseUpdateOutput()
         {
             if (updateOutput.IsCreated) updateOutput.Dispose();
+            updateOutput = default;
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
