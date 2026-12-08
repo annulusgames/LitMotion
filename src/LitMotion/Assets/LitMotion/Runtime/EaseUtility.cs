@@ -67,34 +67,70 @@ namespace LitMotion
         public static float OutQuad(float x) => 1 - (1 - x) * (1 - x);
 
         [BurstCompile]
-        public static float InOutQuad(float x) => x < 0.5f ? 2 * x * x : 1 - pow(-2 * x + 2, 2) / 2;
+        public static float InOutQuad(float x)
+        {
+            if (x < 0.5f) return 2 * x * x;
+            var t = -2 * x + 2;
+            return 1 - t * t * 0.5f;
+        }
 
         [BurstCompile]
         public static float InCubic(float x) => x * x * x;
 
         [BurstCompile]
-        public static float OutCubic(float x) => 1 - pow(1 - x, 3);
+        public static float OutCubic(float x)
+        {
+            var t = 1 - x;
+            return 1 - t * t * t;
+        }
 
         [BurstCompile]
-        public static float InOutCubic(float x) => x < 0.5f ? 4 * x * x * x : 1 - pow(-2 * x + 2, 3) / 2;
+        public static float InOutCubic(float x)
+        {
+            if (x < 0.5f) return 4 * x * x * x;
+            var t = -2 * x + 2;
+            return 1 - t * t * t * 0.5f;
+        }
 
         [BurstCompile]
         public static float InQuart(float x) => x * x * x * x;
 
         [BurstCompile]
-        public static float OutQuart(float x) => 1 - pow(1 - x, 4);
+        public static float OutQuart(float x)
+        {
+            var t = 1 - x;
+            var t2 = t * t;
+            return 1 - t2 * t2;
+        }
 
         [BurstCompile]
-        public static float InOutQuart(float x) => x < 0.5 ? 8 * x * x * x * x : 1 - pow(-2 * x + 2, 4) / 2;
+        public static float InOutQuart(float x)
+        {
+            if (x < 0.5f) return 8 * x * x * x * x;
+            var t = -2 * x + 2;
+            var t2 = t * t;
+            return 1 - t2 * t2 * 0.5f;
+        }
 
         [BurstCompile]
         public static float InQuint(float x) => x * x * x * x * x;
 
         [BurstCompile]
-        public static float OutQuint(float x) => 1 - pow(1 - x, 5);
+        public static float OutQuint(float x)
+        {
+            var t = 1 - x;
+            var t2 = t * t;
+            return 1 - t2 * t2 * t;
+        }
 
         [BurstCompile]
-        public static float InOutQuint(float x) => x < 0.5f ? 16 * x * x * x * x * x : 1 - pow(-2 * x + 2, 5) / 2;
+        public static float InOutQuint(float x)
+        {
+            if (x < 0.5f) return 16 * x * x * x * x * x;
+            var t = -2 * x + 2;
+            var t2 = t * t;
+            return 1 - t2 * t2 * t * 0.5f;
+        }
 
         [BurstCompile]
         public static float InExpo(float x) => x == 0 ? 0 : exp2(10 * x - 10);
