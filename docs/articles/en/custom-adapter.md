@@ -31,8 +31,6 @@ Adapters cannot hold state, so refrain from defining unnecessary fields within t
 
 LitMotion utilizes generic Jobs internally. Therefore, when using custom types, you need to add the `RegisterGenericJobType` attribute to the assembly to ensure Burst recognizes the types.
 
-The same registration is used with batch jobs. Code that schedules `MotionUpdateJob` directly can use `ScheduleBatch` or `RunBatch`. Each call to `Execute(startIndex, count)` handles a contiguous range of motions. Rebuild precompiled assemblies that register or call this job so Unity generates the batch job metadata.
-
 If you want motions to have special states, implement an unmanaged structure conforming to `IMotionOptions`. Here is a partial implementation example for `IntegerOptions` used in motions involving `int` or `long` types:
 
 ```cs
