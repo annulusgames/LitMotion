@@ -47,7 +47,7 @@ namespace LitMotion
         void AddToSequence(MotionHandle handle, out double motionDuration, out float initialDelay);
         MotionDebugInfo GetDebugInfo(MotionHandle handle);
         void Reset();
-        void ReleaseUpdateOutput();
+        void ReleaseUpdateBuffers();
     }
 
     internal sealed class MotionStorage<TValue, TOptions, TAdapter> : IMotionStorage
@@ -76,6 +76,7 @@ namespace LitMotion
         ManagedMotionData[] managedDataArray = new ManagedMotionData[InitialCapacity];
         AllocatorHelper<RewindableAllocator> allocator;
         NativeArray<TValue> updateOutput;
+        NativeList<int> updateCompletedIndices;
         int tail;
         int customEaseCount;
         int resetVersion;
@@ -91,7 +92,7 @@ namespace LitMotion
             var capacity = updateOutput.Length;
             if (count > capacity || count <= capacity / 4)
             {
-                ReleaseUpdateOutput();
+                ReleaseUpdateBuffers();
                 // A separate allocation lets a shrink return memory without invalidating live curves.
                 var newCapacity = math.max(count, math.ceilpow2(count));
                 updateOutput = new NativeArray<TValue>(newCapacity, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
@@ -100,10 +101,22 @@ namespace LitMotion
             return updateOutput;
         }
 
-        public void ReleaseUpdateOutput()
+        internal NativeList<int> GetUpdateCompletedIndices()
+        {
+            if (!updateCompletedIndices.IsCreated)
+                updateCompletedIndices = new NativeList<int>(updateOutput.Length, Allocator.Persistent);
+            else
+                updateCompletedIndices.Clear();
+
+            return updateCompletedIndices;
+        }
+
+        public void ReleaseUpdateBuffers()
         {
             if (updateOutput.IsCreated) updateOutput.Dispose();
+            if (updateCompletedIndices.IsCreated) updateCompletedIndices.Dispose();
             updateOutput = default;
+            updateCompletedIndices = default;
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -668,7 +681,7 @@ namespace LitMotion
         public void Reset()
         {
             resetVersion++;
-            ReleaseUpdateOutput();
+            ReleaseUpdateBuffers();
             sparseSetCore.Reset();
             sparseIndexLookup.AsSpan().Clear();
             coreArray.AsSpan().Clear();
