@@ -23,6 +23,7 @@ using Unity.Scripting.LifecycleManagement;
 
 namespace LitMotion
 {
+    [StructLayout(LayoutKind.Auto)]
     internal struct MotionBindData
     {
         internal static readonly MotionBindData Empty;
@@ -40,11 +41,21 @@ namespace LitMotion
     /// <typeparam name="TValue">The type of value to animate</typeparam>
     /// <typeparam name="TOptions">The type of special parameters given to the motion data</typeparam>
     /// <typeparam name="TAdapter">The type of adapter that support value animation</typeparam>
+    [StructLayout(LayoutKind.Auto)]
     public struct MotionBuilder<TValue, TOptions, TAdapter> : IDisposable
         where TValue : unmanaged
         where TOptions : unmanaged, IMotionOptions
         where TAdapter : unmanaged, IMotionAdapter<TValue, TOptions>
     {
+        [Flags]
+        enum BuilderFlags : byte
+        {
+            HasConfiguration = 1 << 0,
+            CancelOnError = 1 << 1,
+            SkipValuesDuringDelay = 1 << 2,
+            ImmediateBind = 1 << 3,
+        }
+
         // Inline storage fits both endpoints of the built-in numeric and Unity vector types.
         [StructLayout(LayoutKind.Sequential, Size = InlineValues.Capacity)]
         struct InlineValues
@@ -102,7 +113,6 @@ namespace LitMotion
         readonly PooledValues pooledValues;
         MotionBindData callbackData;
 
-        internal bool HasConfiguration;
         internal TOptions Options;
         internal float Duration;
         internal Ease Ease;
@@ -110,9 +120,7 @@ namespace LitMotion
         internal int Loops;
         internal DelayType DelayType;
         internal LoopType LoopType;
-        internal bool CancelOnError;
-        internal bool SkipValuesDuringDelay;
-        internal bool ImmediateBind;
+        BuilderFlags flags;
 
         internal Action<int> OnLoopCompleteAction;
         internal Action OnCompleteAction;
@@ -123,6 +131,44 @@ namespace LitMotion
 #if LITMOTION_DEBUG
         internal string DebugName;
 #endif
+
+        internal bool HasConfiguration
+        {
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            readonly get => (flags & BuilderFlags.HasConfiguration) != 0;
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            set => SetFlag(BuilderFlags.HasConfiguration, value);
+        }
+
+        internal bool CancelOnError
+        {
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            readonly get => (flags & BuilderFlags.CancelOnError) != 0;
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            set => SetFlag(BuilderFlags.CancelOnError, value);
+        }
+
+        internal bool SkipValuesDuringDelay
+        {
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            readonly get => (flags & BuilderFlags.SkipValuesDuringDelay) != 0;
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            set => SetFlag(BuilderFlags.SkipValuesDuringDelay, value);
+        }
+
+        internal bool ImmediateBind
+        {
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            readonly get => (flags & BuilderFlags.ImmediateBind) != 0;
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            set => SetFlag(BuilderFlags.ImmediateBind, value);
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        void SetFlag(BuilderFlags flag, bool value)
+        {
+            flags = value ? flags | flag : flags & ~flag;
+        }
 
         static unsafe bool UsesPooledValues
         {
@@ -151,7 +197,7 @@ namespace LitMotion
             }
             Duration = duration;
             Loops = 1;
-            ImmediateBind = true;
+            flags = BuilderFlags.ImmediateBind;
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
