@@ -60,8 +60,13 @@ namespace LitMotion.Tests.Runtime
             var dispatcher = new ManualMotionDispatcher();
             var storage = dispatcher.GetOrCreateRunner<float, NoOptions, FloatMotionAdapter>().Storage;
             var scheduler = dispatcher.Scheduler;
-            LMotion.Create(0f, 1f, 1f).WithScheduler(scheduler).Bind(_ => { });
+            var growOnUpdate = false;
+            var first = LMotion.Create(0f, 1f, 1f).WithScheduler(scheduler).WithImmediateBind(false).Bind(_ =>
+            {
+                if (growOnUpdate) dispatcher.EnsureStorageCapacity<float, NoOptions, FloatMotionAdapter>(64);
+            });
             Assert.That(storage.ColdDataArray, Is.Null);
+            Assert.That(storage.ExtraBindingStates, Is.Null);
 
             var state0 = new object();
             var state1 = new object();
@@ -73,12 +78,19 @@ namespace LitMotion.Tests.Runtime
             dispatcher.Update(0);
 
             object observed = null;
-            var next = LMotion.Create(0f, 1f, 1f).WithScheduler(scheduler)
-                .Bind(state0, state1, (_, _, state) => observed = state);
+            var next = LMotion.Create(0f, 1f, 1f).WithScheduler(scheduler).WithOnCancel(() => { })
+                .WithImmediateBind(false).Bind(state0, state1, (_, _, state) => observed = state);
             Assert.That(MotionManager.GetManagedDataRef(next).ColdDataIndex, Is.EqualTo(coldIndex));
             Assert.That(MotionManager.TryGetColdData(next, out var cold), Is.True);
-            Assert.That(cold.State2, Is.Null);
-            next.Complete();
+            Assert.That(cold.OnCompleteAction, Is.Null);
+            Assert.That(MotionManager.GetDebugInfo(next).ExtraBindingStates.State2, Is.Null);
+            growOnUpdate = true;
+            dispatcher.Update(0.25);
+            Assert.That(observed, Is.SameAs(state1));
+
+            observed = null;
+            first.Cancel();
+            dispatcher.Update(0.25);
             Assert.That(observed, Is.SameAs(state1));
             Assert.That(oldCompletions, Is.Zero);
             dispatcher.Reset();

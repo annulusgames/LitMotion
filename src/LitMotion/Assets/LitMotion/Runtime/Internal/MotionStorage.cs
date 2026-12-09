@@ -30,6 +30,7 @@ namespace LitMotion
         public object StartValue;
         public object EndValue;
         public object Options;
+        public ExtraMotionBindingStates ExtraBindingStates;
     }
 
     internal interface IMotionStorage
@@ -70,6 +71,7 @@ namespace LitMotion
         internal MotionValues<TValue>[] ValuesArray => valuesArray;
         internal TOptions[] OptionsArray => optionsArray;
         internal ColdManagedMotionData[] ColdDataArray => coldDataArray;
+        internal ExtraMotionBindingStates[] ExtraBindingStates => extraBindingStates;
 
         SparseSetCore sparseSetCore = new(InitialCapacity);
         SparseIndex[] sparseIndexLookup = new SparseIndex[InitialCapacity];
@@ -78,6 +80,7 @@ namespace LitMotion
         MotionValues<TValue>[] valuesArray = new MotionValues<TValue>[InitialCapacity];
         TOptions[] optionsArray = new TOptions[InitialCapacity];
         HotManagedMotionData[] managedDataArray = new HotManagedMotionData[InitialCapacity];
+        ExtraMotionBindingStates[] extraBindingStates;
         ColdManagedMotionData[] coldDataArray;
         int coldTail;
         int coldFreeHead = -1;
@@ -195,6 +198,8 @@ namespace LitMotion
             ArrayHelper.EnsureCapacity(ref coreArray, minimumCapacity);
             ArrayHelper.EnsureCapacity(ref valuesArray, minimumCapacity);
             ArrayHelper.EnsureCapacity(ref optionsArray, minimumCapacity);
+            if (extraBindingStates != null)
+                ArrayHelper.EnsureCapacity(ref extraBindingStates, minimumCapacity);
             ArrayHelper.EnsureCapacity(ref managedDataArray, minimumCapacity);
         }
 
@@ -242,16 +247,17 @@ namespace LitMotion
                 managed.UpdateAction = bindData.UpdateAction;
                 managed.StateCount = bindData.StateCount;
                 managed.State0 = bindData.State0;
-                if (bindData.StateCount >= 2)
-                {
-                    var coldIndex = AllocColdData();
-                    managed.ColdDataIndex = coldIndex;
-                    coldDataArray[coldIndex].State1 = bindData.State1;
-                    coldDataArray[coldIndex].State2 = bindData.State2;
-                }
+                if (bindData.StateCount >= 2) SetExtraBindingStates(index, in bindData);
             }
 
             return Register(index);
+        }
+
+        void SetExtraBindingStates(int index, in MotionBindData bindData)
+        {
+            // Match the dense indices so updates can read the extra states in motion order.
+            extraBindingStates ??= new ExtraMotionBindingStates[managedDataArray.Length];
+            extraBindingStates[index] = new ExtraMotionBindingStates { State1 = bindData.State1, State2 = bindData.State2 };
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -294,8 +300,6 @@ namespace LitMotion
             };
             var cold = new ColdManagedMotionData
             {
-                State1 = bindData.State1,
-                State2 = bindData.State2,
                 OnLoopCompleteAction = buffer.OnLoopCompleteAction,
                 OnCancelAction = buffer.OnCancelAction,
                 OnCompleteAction = buffer.OnCompleteAction,
@@ -328,7 +332,8 @@ namespace LitMotion
 
             var index = tail;
             EnsureCapacity(index + 1);
-            if (managed.StateCount >= 2 || cold.OnLoopCompleteAction != null ||
+            if (managed.StateCount >= 2) SetExtraBindingStates(index, in bindData);
+            if (cold.OnLoopCompleteAction != null ||
                 cold.OnCancelAction != null || cold.OnCompleteAction != null
 #if LITMOTION_DEBUG
                 || cold.DebugName != null
@@ -389,6 +394,11 @@ namespace LitMotion
             optionsArray[tail] = default;
             managedDataArray[denseIndex] = managedDataArray[tail];
             managedDataArray[tail] = default;
+            if (extraBindingStates != null)
+            {
+                extraBindingStates[denseIndex] = extraBindingStates[tail];
+                extraBindingStates[tail] = default;
+            }
 
             // swap sparse index
             var prevSparseIndex = sparseIndexLookup[denseIndex];
@@ -569,7 +579,7 @@ namespace LitMotion
             var completedTime = state.Time;
             try
             {
-                managedDataArray[slot.DenseIndex].UpdateUnsafe(result, coldDataArray);
+                managedDataArray[slot.DenseIndex].UpdateUnsafe(result, slot.DenseIndex, extraBindingStates);
             }
             catch (Exception ex)
             {
@@ -635,7 +645,7 @@ namespace LitMotion
                 var versionBeforeCallback = resetVersion;
                 try
                 {
-                    managedData.UpdateUnsafe(result, coldDataArray);
+                    managedData.UpdateUnsafe(result, denseIndex, extraBindingStates);
                 }
                 catch (Exception ex)
                 {
@@ -772,6 +782,7 @@ namespace LitMotion
                 StartValue = valuesArray[index].Start,
                 EndValue = valuesArray[index].End,
                 Options = optionsArray[index],
+                ExtraBindingStates = extraBindingStates == null ? default : extraBindingStates[index],
             };
         }
 
@@ -806,6 +817,7 @@ namespace LitMotion
             valuesArray.AsSpan().Clear();
             optionsArray.AsSpan().Clear();
             managedDataArray.AsSpan().Clear();
+            if (extraBindingStates != null) Array.Clear(extraBindingStates, 0, tail);
             tail = 0;
             customEaseCount = 0;
             if (coldDataArray != null) Array.Clear(coldDataArray, 0, coldTail);

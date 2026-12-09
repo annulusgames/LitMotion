@@ -31,7 +31,7 @@ namespace LitMotion
         public bool SkipValuesDuringDelay;
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void UpdateUnsafe<TValue>(in TValue value, ColdManagedMotionData[] coldArray) where TValue : unmanaged
+        public void UpdateUnsafe<TValue>(in TValue value, int index, ExtraMotionBindingStates[] extraStates) where TValue : unmanaged
         {
             switch (StateCount)
             {
@@ -43,28 +43,31 @@ namespace LitMotion
                     break;
                 case 2:
                 {
-                    ref var cold = ref coldArray[ColdDataIndex];
-                    UnsafeUtility.As<object, Action<TValue, object, object>>(ref UpdateAction)?.Invoke(value, State0, cold.State1);
+                    UnsafeUtility.As<object, Action<TValue, object, object>>(ref UpdateAction)?.Invoke(value, State0, extraStates[index].State1);
                     break;
                 }
                 case 3:
                 {
-                    ref var cold = ref coldArray[ColdDataIndex];
-                    UnsafeUtility.As<object, Action<TValue, object, object, object>>(ref UpdateAction)?.Invoke(value, State0, cold.State1, cold.State2);
+                    ref var states = ref extraStates[index];
+                    UnsafeUtility.As<object, Action<TValue, object, object, object>>(ref UpdateAction)?.Invoke(value, State0, states.State1, states.State2);
                     break;
                 }
             }
         }
     }
 
+    internal struct ExtraMotionBindingStates
+    {
+        public object State1;
+        public object State2;
+    }
+
     /// <summary>
-    /// Cold managed data allocated on demand only when callbacks, extra states, or debug names are used.
+    /// Cold managed data allocated on demand for callbacks and debug names.
     /// </summary>
     [StructLayout(LayoutKind.Auto)]
     internal struct ColdManagedMotionData
     {
-        public object State1;
-        public object State2;
         public Action<int> OnLoopCompleteAction;
         public Action OnCompleteAction;
         public Action OnCancelAction;

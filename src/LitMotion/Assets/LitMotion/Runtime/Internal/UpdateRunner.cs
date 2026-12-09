@@ -216,6 +216,8 @@ namespace LitMotion
         {
             // A nested update or reset supersedes the remaining outputs for this runner.
             var outputPtr = (TValue*)output.GetUnsafePtr();
+            // During this pass, existing binding states stay in place unless a nested update supersedes it.
+            var extraBindingStates = storage.ExtraBindingStates;
             int count = storage.Count;
             for (int i = 0; i < count && currentUpdate == order; i++)
             {
@@ -231,7 +233,7 @@ namespace LitMotion
                 {
                     try
                     {
-                        managedData.UpdateUnsafe(outputPtr[outputIndex], storage.ColdDataArray);
+                        managedData.UpdateUnsafe(outputPtr[outputIndex], i, extraBindingStates);
                     }
                     catch (Exception ex)
                     {
