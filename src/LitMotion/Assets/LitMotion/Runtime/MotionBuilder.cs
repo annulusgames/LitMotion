@@ -37,10 +37,6 @@ namespace LitMotion
     /// <summary>
     /// Supports construction, scheduling, and binding of motion entities.
     /// </summary>
-    /// <remarks>
-    /// A builder with inline endpoints can schedule multiple motions. A builder with pooled endpoints
-    /// shares their lifetime with its copies. Scheduling successfully or disposing releases those endpoints.
-    /// </remarks>
     /// <typeparam name="TValue">The type of value to animate</typeparam>
     /// <typeparam name="TOptions">The type of special parameters given to the motion data</typeparam>
     /// <typeparam name="TAdapter">The type of adapter that support value animation</typeparam>
