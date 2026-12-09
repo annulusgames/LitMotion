@@ -77,20 +77,20 @@ namespace LitMotion
             Insert(lastTail, handle);
         }
 
-        public MotionHandle Schedule(Action<MotionBuilder<double, NoOptions, DoubleMotionAdapter>> configuration)
+        public MotionHandle Schedule(Func<MotionBuilder<double, NoOptions, DoubleMotionAdapter>, MotionBuilder<double, NoOptions, DoubleMotionAdapter>> configuration)
         {
-            var source = MotionSequenceSource.Rent();
             var clockDuration = (float)duration;
             // Round up so the clock cannot complete before the last child boundary.
             if (clockDuration < duration) clockDuration = math.asfloat(math.asint(clockDuration) + 1);
-            var builder = LMotion.Create(0.0, duration, clockDuration)
-                .WithOnComplete(source.OnCompleteDelegate)
-                .WithOnCancel(source.OnCancelDelegate);
+            var builder = LMotion.Create(0.0, duration, clockDuration);
+            if (configuration != null) builder = configuration(builder);
 
-            configuration?.Invoke(builder);
-            var settings = builder.buffer;
-            var useClockTime = duration > 0 && settings.Delay == 0 && settings.Loops == 1 &&
-                settings.LoopType == LoopType.Restart && settings.Ease == Ease.Linear;
+            var source = MotionSequenceSource.Rent();
+            builder.OnCompleteAction = source.OnCompleteDelegate + builder.OnCompleteAction;
+            builder.OnCancelAction = source.OnCancelDelegate + builder.OnCancelAction;
+            builder.HasConfiguration = true;
+            var useClockTime = duration > 0 && builder.Delay == 0 && builder.Loops == 1 &&
+                builder.LoopType == LoopType.Restart && builder.Ease == Ease.Linear;
             var handle = builder.Bind(source, (x, source) => source.Time = x);
 
             source.Initialize(handle, buffer, count, duration, useClockTime);
@@ -167,8 +167,11 @@ namespace LitMotion
             return Run(null);
         }
 
+        /// <summary>
+        /// Schedules the sequence using the motion builder returned by the configuration callback.
+        /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public MotionHandle Run(Action<MotionBuilder<double, NoOptions, DoubleMotionAdapter>> configuration)
+        public MotionHandle Run(Func<MotionBuilder<double, NoOptions, DoubleMotionAdapter>, MotionBuilder<double, NoOptions, DoubleMotionAdapter>> configuration)
         {
             CheckIsDisposed();
             var handle = source.Schedule(configuration);
