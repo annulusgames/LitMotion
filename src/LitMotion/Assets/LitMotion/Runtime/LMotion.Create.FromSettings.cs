@@ -88,23 +88,21 @@ namespace LitMotion
             where TOptions : unmanaged, IMotionOptions
             where TAdapter : unmanaged, IMotionAdapter<TValue, TOptions>
         {
-            var buffer = MotionBuilderBuffer<TValue, TOptions>.Rent();
-            buffer.StartValue = settings.StartValue;
-            buffer.EndValue = settings.EndValue;
-            buffer.Duration = settings.Duration;
-            buffer.Options = settings.Options;
-            buffer.Ease = settings.Ease;
-            buffer.AnimationCurve = settings.CustomEaseCurve;
-            buffer.Delay = settings.Delay;
-            buffer.DelayType = settings.DelayType;
-            buffer.Loops = settings.Loops;
-            buffer.LoopType = settings.LoopType;
-            buffer.CancelOnError = settings.CancelOnError;
-            buffer.SkipValuesDuringDelay = settings.SkipValuesDuringDelay;
-            buffer.ImmediateBind = settings.ImmediateBind;
-            buffer.Scheduler = settings.Scheduler;
-            buffer.DirtyFlags = MotionBuilderBuffer<TValue, TOptions>.DirtyAll;
-            return new MotionBuilder<TValue, TOptions, TAdapter>(buffer);
+            return new MotionBuilder<TValue, TOptions, TAdapter>(settings.StartValue, settings.EndValue, settings.Duration)
+            {
+                HasConfiguration = true,
+                Options = settings.Options,
+                Ease = settings.Ease,
+                AnimationCurve = settings.CustomEaseCurve,
+                Delay = settings.Delay,
+                DelayType = settings.DelayType,
+                Loops = settings.Loops,
+                LoopType = settings.LoopType,
+                CancelOnError = settings.CancelOnError,
+                SkipValuesDuringDelay = settings.SkipValuesDuringDelay,
+                ImmediateBind = settings.ImmediateBind,
+                Scheduler = settings.Scheduler,
+            };
         }
     }
 }

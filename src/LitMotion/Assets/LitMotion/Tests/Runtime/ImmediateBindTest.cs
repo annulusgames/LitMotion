@@ -135,22 +135,22 @@ namespace LitMotion.Tests.Runtime
         }
 
         [Test]
-        public void Test_RetryingBindWithFewerStatesClearsPooledReferences()
+        public void Test_RetryingBindWithFewerStatesDoesNotKeepOldReferences()
         {
             var dispatcher = new ManualMotionDispatcher();
-            var builder = LMotion.Create(0f, 1f, 1f).WithScheduler(dispatcher.Scheduler);
-            var buffer = builder.buffer;
+            var builder = LMotion.Create(0f, 1f, 1f).WithScheduler(new ForwardingScheduler(dispatcher.Scheduler));
             var state = new object();
 
             try
             {
                 Assert.Throws<InvalidOperationException>(() => builder.Bind(state, state, state,
                     (_, _, _, _) => throw new InvalidOperationException()));
-                builder.Bind(_ => { });
+                var handle = builder.Bind(_ => { });
+                ref var data = ref MotionManager.GetManagedDataRef(handle);
 
-                Assert.That(buffer.State0, Is.Null);
-                Assert.That(buffer.State1, Is.Null);
-                Assert.That(buffer.State2, Is.Null);
+                Assert.That(data.State0, Is.Null);
+                Assert.That(data.State1, Is.Null);
+                Assert.That(data.State2, Is.Null);
             }
             finally
             {

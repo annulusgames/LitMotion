@@ -22,16 +22,16 @@ namespace LitMotion
             where TAdapter : unmanaged, IMotionAdapter<TValue, TOptions>
         {
             var bindData = builder.GetCallbackData();
-            return Schedule(ref builder, in bindData);
+            return Schedule(in builder, in bindData);
         }
 
         internal MotionHandle Schedule<TValue, TOptions, TAdapter>(
-            ref MotionBuilder<TValue, TOptions, TAdapter> builder, in MotionBindData bindData)
+            in MotionBuilder<TValue, TOptions, TAdapter> builder, in MotionBindData bindData)
             where TValue : unmanaged
             where TOptions : unmanaged, IMotionOptions
             where TAdapter : unmanaged, IMotionAdapter<TValue, TOptions>
         {
-            return dispatcher.GetOrCreateRunner<TValue, TOptions, TAdapter>().Storage.Create(ref builder, in bindData);
+            return dispatcher.GetOrCreateRunner<TValue, TOptions, TAdapter>().Storage.Create(in builder, in bindData);
         }
     }
 

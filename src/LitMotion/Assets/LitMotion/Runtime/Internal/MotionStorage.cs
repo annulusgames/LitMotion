@@ -161,26 +161,29 @@ namespace LitMotion
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public MotionHandle Create(ref MotionBuilder<TValue, TOptions, TAdapter> builder, in MotionBindData bindData)
+        public MotionHandle Create(in MotionBuilder<TValue, TOptions, TAdapter> builder, in MotionBindData bindData, MotionTimeKind timeKind = MotionTimeKind.Time)
         {
-            var buffer = builder.buffer;
-            const byte configuredFields = MotionBuilderBuffer<TValue, TOptions>.DirtyValueFields |
-                MotionBuilderBuffer<TValue, TOptions>.DirtyManagedFields;
-            if ((buffer.DirtyFlags & configuredFields) == 0)
-                return CreateDefault(buffer, in bindData);
+            if (!builder.HasConfiguration && timeKind == MotionTimeKind.Time)
+                return CreateDefault(in builder, in bindData);
 
-            return CreateConfigured(buffer, in bindData);
+            return CreateConfigured(in builder, in bindData, timeKind);
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        MotionHandle CreateDefault(MotionBuilderBuffer<TValue, TOptions> buffer, in MotionBindData bindData)
+        MotionHandle CreateDefault(in MotionBuilder<TValue, TOptions, TAdapter> builder, in MotionBindData bindData)
         {
-            MotionValues<TValue> values;
-            values.Start = buffer.StartValue;
-            values.End = buffer.EndValue;
-            var duration = buffer.Duration;
+            if (bindData.UpdateAction == null)
+            {
+                var unboundIndex = tail;
+                EnsureCapacity(unboundIndex + 1);
+                builder.ReadValues(out valuesArray[unboundIndex]);
+                return RegisterDefault(unboundIndex, builder.Duration);
+            }
+
+            builder.ReadValues(out var values);
+            var duration = builder.Duration;
             var options = default(TOptions);
-            if (buffer.ImmediateBind && bindData.UpdateAction != null)
+            if (builder.ImmediateBind)
             {
                 var value = default(TAdapter).Evaluate(ref values.Start, ref values.End, ref options, new MotionEvaluationContext());
                 InvokeBinding(in bindData, in value);
@@ -188,25 +191,27 @@ namespace LitMotion
 
             var index = tail;
             EnsureCapacity(index + 1);
+            valuesArray[index] = values;
+            optionsArray[index] = options;
+            ref var managed = ref managedDataArray[index];
+            managed.UpdateAction = bindData.UpdateAction;
+            managed.StateCount = bindData.StateCount;
+            if (bindData.State0 != null) managed.State0 = bindData.State0;
+            if (bindData.State1 != null) managed.State1 = bindData.State1;
+            if (bindData.State2 != null) managed.State2 = bindData.State2;
+
+            return RegisterDefault(index, duration);
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        MotionHandle RegisterDefault(int index, float duration)
+        {
             // Unoccupied slots are cleared by removal and reset.
             ref var data = ref coreArray[index];
             data.State.Status = MotionStatus.Scheduled;
             data.State.PlaybackSpeed = 1f;
             data.Parameters.Duration = duration;
             data.Parameters.Loops = 1;
-            valuesArray[index] = values;
-
-            if (bindData.UpdateAction != null)
-            {
-                optionsArray[index] = options;
-                ref var managed = ref managedDataArray[index];
-                managed.UpdateAction = bindData.UpdateAction;
-                managed.StateCount = bindData.StateCount;
-                if (bindData.State0 != null) managed.State0 = bindData.State0;
-                if (bindData.State1 != null) managed.State1 = bindData.State1;
-                if (bindData.State2 != null) managed.State2 = bindData.State2;
-            }
-
             return Register(index);
         }
 
@@ -223,43 +228,41 @@ namespace LitMotion
             }
         }
 
-        MotionHandle CreateConfigured(MotionBuilderBuffer<TValue, TOptions> buffer, in MotionBindData bindData)
+        MotionHandle CreateConfigured(in MotionBuilder<TValue, TOptions, TAdapter> builder, in MotionBindData bindData, MotionTimeKind timeKind)
         {
             var parameters = new MotionData.MotionParameters
             {
-                TimeKind = buffer.TimeKind,
-                Duration = buffer.Duration,
-                Delay = buffer.Delay,
-                DelayType = buffer.DelayType,
-                Ease = buffer.Ease,
-                Loops = buffer.Loops,
-                LoopType = buffer.LoopType,
+                TimeKind = timeKind,
+                Duration = builder.Duration,
+                Delay = builder.Delay,
+                DelayType = builder.DelayType,
+                Ease = builder.Ease,
+                Loops = builder.Loops,
+                LoopType = builder.LoopType,
             };
-            MotionValues<TValue> values;
-            values.Start = buffer.StartValue;
-            values.End = buffer.EndValue;
-            var options = buffer.Options;
+            builder.ReadValues(out var values);
+            var options = builder.Options;
             var managed = new ManagedMotionData
             {
-                CancelOnError = buffer.CancelOnError,
-                SkipValuesDuringDelay = buffer.SkipValuesDuringDelay,
+                CancelOnError = builder.CancelOnError,
+                SkipValuesDuringDelay = builder.SkipValuesDuringDelay,
                 UpdateAction = bindData.UpdateAction,
                 StateCount = bindData.StateCount,
                 State0 = bindData.State0,
                 State1 = bindData.State1,
                 State2 = bindData.State2,
-                OnLoopCompleteAction = buffer.OnLoopCompleteAction,
-                OnCancelAction = buffer.OnCancelAction,
-                OnCompleteAction = buffer.OnCompleteAction,
+                OnLoopCompleteAction = builder.OnLoopCompleteAction,
+                OnCancelAction = builder.OnCancelAction,
+                OnCompleteAction = builder.OnCompleteAction,
 #if LITMOTION_DEBUG
-                DebugName = buffer.DebugName,
+                DebugName = builder.DebugName,
 #endif
             };
-            var immediateBind = buffer.ImmediateBind && bindData.UpdateAction != null;
+            var immediateBind = builder.ImmediateBind && bindData.UpdateAction != null;
             var hasCustomEase = parameters.Ease == Ease.CustomAnimationCurve;
             if (hasCustomEase)
             {
-                var curve = buffer.AnimationCurve;
+                var curve = builder.AnimationCurve;
                 if (immediateBind)
                 {
                     // Keep the curve snapshot valid even if user code rewinds the storage allocator.

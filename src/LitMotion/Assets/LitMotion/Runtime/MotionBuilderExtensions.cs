@@ -36,11 +36,9 @@ namespace LitMotion
             where TValue : unmanaged
             where TAdapter : unmanaged, IMotionAdapter<TValue, IntegerOptions>
         {
-            var options = builder.buffer.Options;
+            var options = builder.Options;
             options.RoundingMode = roundingMode;
-            builder.buffer.Options = options;
-            builder.buffer.DirtyFlags |= MotionBuilderBuffer<TValue, IntegerOptions>.DirtyValueFields;
-            return builder;
+            return builder.WithOptions(options);
         }
 
         /// <summary>
@@ -55,11 +53,9 @@ namespace LitMotion
             where TValue : unmanaged
             where TAdapter : unmanaged, IMotionAdapter<TValue, PunchOptions>
         {
-            var options = builder.buffer.Options;
+            var options = builder.Options;
             options.Frequency = frequency;
-            builder.buffer.Options = options;
-            builder.buffer.DirtyFlags |= MotionBuilderBuffer<TValue, PunchOptions>.DirtyValueFields;
-            return builder;
+            return builder.WithOptions(options);
         }
 
         /// <summary>
@@ -74,11 +70,9 @@ namespace LitMotion
             where TValue : unmanaged
             where TAdapter : unmanaged, IMotionAdapter<TValue, PunchOptions>
         {
-            var options = builder.buffer.Options;
+            var options = builder.Options;
             options.DampingRatio = dampingRatio;
-            builder.buffer.Options = options;
-            builder.buffer.DirtyFlags |= MotionBuilderBuffer<TValue, PunchOptions>.DirtyValueFields;
-            return builder;
+            return builder.WithOptions(options);
         }
 
         /// <summary>
@@ -88,11 +82,9 @@ namespace LitMotion
             where TValue : unmanaged
             where TAdapter : unmanaged, IMotionAdapter<TValue, ShakeOptions>
         {
-            var options = builder.buffer.Options;
+            var options = builder.Options;
             options.ShakeMode = shakeMode;
-            builder.buffer.Options = options;
-            builder.buffer.DirtyFlags |= MotionBuilderBuffer<TValue, ShakeOptions>.DirtyValueFields;
-            return builder;
+            return builder.WithOptions(options);
         }
 
         /// <summary>
@@ -107,11 +99,9 @@ namespace LitMotion
             where TValue : unmanaged
             where TAdapter : unmanaged, IMotionAdapter<TValue, ShakeOptions>
         {
-            var options = builder.buffer.Options;
+            var options = builder.Options;
             options.Frequency = frequency;
-            builder.buffer.Options = options;
-            builder.buffer.DirtyFlags |= MotionBuilderBuffer<TValue, ShakeOptions>.DirtyValueFields;
-            return builder;
+            return builder.WithOptions(options);
         }
 
         /// <summary>
@@ -126,11 +116,9 @@ namespace LitMotion
             where TValue : unmanaged
             where TAdapter : unmanaged, IMotionAdapter<TValue, ShakeOptions>
         {
-            var options = builder.buffer.Options;
+            var options = builder.Options;
             options.DampingRatio = dampingRatio;
-            builder.buffer.Options = options;
-            builder.buffer.DirtyFlags |= MotionBuilderBuffer<TValue, ShakeOptions>.DirtyValueFields;
-            return builder;
+            return builder.WithOptions(options);
         }
 
         /// <summary>
@@ -145,11 +133,9 @@ namespace LitMotion
             where TValue : unmanaged
             where TAdapter : unmanaged, IMotionAdapter<TValue, ShakeOptions>
         {
-            var options = builder.buffer.Options;
+            var options = builder.Options;
             options.RandomSeed = seed;
-            builder.buffer.Options = options;
-            builder.buffer.DirtyFlags |= MotionBuilderBuffer<TValue, ShakeOptions>.DirtyValueFields;
-            return builder;
+            return builder.WithOptions(options);
         }
 
         /// <summary>
@@ -164,11 +150,9 @@ namespace LitMotion
             where TValue : unmanaged
             where TAdapter : unmanaged, IMotionAdapter<TValue, StringOptions>
         {
-            var options = builder.buffer.Options;
+            var options = builder.Options;
             options.RichTextEnabled = richTextEnabled;
-            builder.buffer.Options = options;
-            builder.buffer.DirtyFlags |= MotionBuilderBuffer<TValue, StringOptions>.DirtyValueFields;
-            return builder;
+            return builder.WithOptions(options);
         }
 
         /// <summary>
@@ -183,11 +167,9 @@ namespace LitMotion
            where TValue : unmanaged
            where TAdapter : unmanaged, IMotionAdapter<TValue, StringOptions>
         {
-            var options = builder.buffer.Options;
+            var options = builder.Options;
             options.RandomSeed = seed;
-            builder.buffer.Options = options;
-            builder.buffer.DirtyFlags |= MotionBuilderBuffer<TValue, StringOptions>.DirtyValueFields;
-            return builder;
+            return builder.WithOptions(options);
         }
 
         /// <summary>
@@ -204,12 +186,9 @@ namespace LitMotion
         {
             if (scrambleMode == ScrambleMode.Custom) throw new ArgumentException("ScrambleMode.Custom cannot be specified explicitly. Use WithScrambleMode(FixedString64Bytes) instead.");
 
-            var options = builder.buffer.Options;
+            var options = builder.Options;
             options.ScrambleMode = scrambleMode;
-            builder.buffer.Options = options;
-            builder.buffer.DirtyFlags |= MotionBuilderBuffer<TValue, StringOptions>.DirtyValueFields;
-
-            return builder;
+            return builder.WithOptions(options);
         }
 
         /// <summary>
@@ -224,12 +203,10 @@ namespace LitMotion
             where TValue : unmanaged
             where TAdapter : unmanaged, IMotionAdapter<TValue, StringOptions>
         {
-            var options = builder.buffer.Options;
+            var options = builder.Options;
             options.ScrambleMode = ScrambleMode.Custom;
             options.CustomScrambleChars = customScrambleChars;
-            builder.buffer.Options = options;
-            builder.buffer.DirtyFlags |= MotionBuilderBuffer<TValue, StringOptions>.DirtyValueFields;
-            return builder;
+            return builder.WithOptions(options);
         }
     }
 }

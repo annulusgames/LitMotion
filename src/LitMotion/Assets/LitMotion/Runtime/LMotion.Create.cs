@@ -125,11 +125,7 @@ namespace LitMotion
             where TOptions : unmanaged, IMotionOptions
             where TAdapter : unmanaged, IMotionAdapter<TValue, TOptions>
         {
-            var buffer = MotionBuilderBuffer<TValue, TOptions>.Rent();
-            buffer.StartValue = from;
-            buffer.EndValue = to;
-            buffer.Duration = duration;
-            return new MotionBuilder<TValue, TOptions, TAdapter>(buffer);
+            return new MotionBuilder<TValue, TOptions, TAdapter>(in from, in to, duration);
         }
     }
 }

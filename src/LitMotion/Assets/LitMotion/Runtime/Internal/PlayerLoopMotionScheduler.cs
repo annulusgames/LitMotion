@@ -21,26 +21,22 @@ namespace LitMotion
             where TAdapter : unmanaged, IMotionAdapter<TValue, TOptions>
         {
             var bindData = builder.GetCallbackData();
-            return Schedule(ref builder, in bindData);
+            return Schedule(in builder, in bindData);
         }
 
         internal MotionHandle Schedule<TValue, TOptions, TAdapter>(
-            ref MotionBuilder<TValue, TOptions, TAdapter> builder, in MotionBindData bindData)
+            in MotionBuilder<TValue, TOptions, TAdapter> builder, in MotionBindData bindData)
             where TValue : unmanaged
             where TOptions : unmanaged, IMotionOptions
             where TAdapter : unmanaged, IMotionAdapter<TValue, TOptions>
         {
-            builder.buffer.TimeKind = timeKind;
-            if (timeKind != MotionTimeKind.Time)
-                builder.buffer.DirtyFlags |= MotionBuilderBuffer<TValue, TOptions>.DirtyValueFields;
-
 #if UNITY_EDITOR
             if (!EditorApplication.isPlaying)
-                return EditorMotionDispatcher.Schedule(ref builder, in bindData);
+                return EditorMotionDispatcher.Schedule(in builder, in bindData, timeKind);
 #endif
             if (playerLoopTiming == PlayerLoopTiming.Update)
-                return MotionDispatcher.ScheduleUpdate(ref builder, in bindData);
-            return MotionDispatcher.Schedule(ref builder, playerLoopTiming, in bindData);
+                return MotionDispatcher.ScheduleUpdate(in builder, in bindData, timeKind);
+            return MotionDispatcher.Schedule(in builder, playerLoopTiming, in bindData, timeKind);
         }
     }
 }
