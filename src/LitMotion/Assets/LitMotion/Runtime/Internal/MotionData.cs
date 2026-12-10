@@ -20,9 +20,6 @@ namespace LitMotion
             public ushort PrevCompletedLoops;
 
             public double Time;
-            public float PlaybackSpeed;
-            // One-based so a new or synchronously changed row has no pending output.
-            public int PendingOutputIndex;
 
             public readonly bool WasStatusChanged => Status != PrevStatus;
             public readonly bool WasLoopCompleted => CompletedLoops > PrevCompletedLoops;
@@ -38,11 +35,13 @@ namespace LitMotion
 #else
             public UnsafeAnimationCurve AnimationCurve;
 #endif
-            public MotionTimeKind TimeKind;
             public float Delay;
             public int Loops;
+            public float PlaybackSpeed;
+            public MotionTimeKind TimeKind;
             public DelayType DelayType;
             public LoopType LoopType;
+            public byte BindingMeta;
 
             public readonly double TotalDuration
             {

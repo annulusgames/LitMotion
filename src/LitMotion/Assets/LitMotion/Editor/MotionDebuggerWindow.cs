@@ -153,7 +153,8 @@ namespace LitMotion.Editor
                 if (selected.Count > 0 && treeView.CurrentBindingItems.FirstOrDefault(x => x.id == selected[0]) is MotionDebuggerViewItem item)
                 {
                     ref var dataRef = ref MotionManager.GetDataRef(item.Handle, false);
-                    ref var managedDataRef = ref MotionManager.GetManagedDataRef(item.Handle, false);
+                    ref var bindingRef = ref MotionManager.GetBindingRef(item.Handle, false);
+                    ref var callbackRef = ref MotionManager.GetCallbackDataRef(item.Handle, false);
                     var debugInfo = MotionManager.GetDebugInfo(item.Handle);
 
                     ref var state = ref dataRef.State;
@@ -196,13 +197,13 @@ namespace LitMotion.Editor
                         }
 
                         EditorGUILayout.Space(4);
-                        GenericField("Cancel On Error", managedDataRef.CancelOnError);
-                        GenericField("Skip Values During Delay", managedDataRef.SkipValuesDuringDelay);
+                        GenericField("Cancel On Error", callbackRef.CancelOnError);
+                        GenericField("Skip Values During Delay", callbackRef.SkipValuesDuringDelay);
 
                         EditorGUILayout.Space(4);
-                        GenericField("State[0]", managedDataRef.State0);
-                        GenericField("State[1]", managedDataRef.State1);
-                        GenericField("State[2]", managedDataRef.State2);
+                        GenericField("State[0]", bindingRef.State0);
+                        GenericField("State[1]", bindingRef.State1);
+                        GenericField("State[2]", bindingRef.State2);
                     }
 
                     using (new EditorGUILayout.VerticalScope(GUI.skin.box))
@@ -214,7 +215,7 @@ namespace LitMotion.Editor
                         GenericField("Time", state.Time);
                         GenericField("Completed Loops", state.CompletedLoops);
                         EditorGUILayout.Space(4);
-                        GenericField("Playback Speed", state.PlaybackSpeed);
+                        GenericField("Playback Speed", parameters.PlaybackSpeed);
                         GenericField("Is Preserved", state.IsPreserved);
                     }
                 }

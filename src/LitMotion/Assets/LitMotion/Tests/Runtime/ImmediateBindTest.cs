@@ -146,7 +146,7 @@ namespace LitMotion.Tests.Runtime
                 Assert.Throws<InvalidOperationException>(() => builder.Bind(state, state, state,
                     (_, _, _, _) => throw new InvalidOperationException()));
                 var handle = builder.Bind(_ => { });
-                ref var data = ref MotionManager.GetManagedDataRef(handle);
+                ref var data = ref MotionManager.GetBindingRef(handle);
 
                 Assert.That(data.State0, Is.Null);
                 Assert.That(data.State1, Is.Null);
