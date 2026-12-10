@@ -177,17 +177,12 @@ namespace LitMotion
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        internal unsafe MotionBuilder(in TValue from, in TValue to, float duration)
+        internal MotionBuilder(in TValue from, in TValue to, float duration)
         {
             this = default;
             if (!UsesPooledValues)
             {
-                fixed (InlineValues* storage = &inlineValues)
-                {
-                    var values = (MotionValues<TValue>*)storage;
-                    values->Start = from;
-                    values->End = to;
-                }
+                WriteInlineValues(in from, in to);
                 valuesVersion = 1;
             }
             else
@@ -198,6 +193,18 @@ namespace LitMotion
             Duration = duration;
             Loops = 1;
             flags = BuilderFlags.ImmediateBind;
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal unsafe void WriteInlineValues(in TValue from, in TValue to)
+        {
+            System.Diagnostics.Debug.Assert(!UsesPooledValues);
+            fixed (InlineValues* storage = &inlineValues)
+            {
+                var values = (MotionValues<TValue>*)storage;
+                values->Start = from;
+                values->End = to;
+            }
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]

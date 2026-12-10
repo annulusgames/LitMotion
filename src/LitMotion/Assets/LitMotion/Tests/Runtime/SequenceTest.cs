@@ -222,7 +222,9 @@ namespace LitMotion.Tests.Runtime
                 .WithDelay(0.5f)
                 .WithScheduler(dispatcher.Scheduler).Bind(x => value = x);
             var sequence = LSequence.Create().Append(first).Append(second)
-                .Run(b => b.WithScheduler(dispatcher.Scheduler)).Preserve();
+                .WithScheduler(dispatcher.Scheduler)
+                .Run()
+                .Preserve();
             sequence.Time = 2.0;
             Assert.That(value, Is.EqualTo(10f));
             sequence.Time = 1.25;
@@ -246,7 +248,7 @@ namespace LitMotion.Tests.Runtime
                     .WithScheduler(dispatcher.Scheduler)
                     .Bind(x => { value = x; writes++; }));
             }
-            var sequence = builder.Run(b => b.WithScheduler(dispatcher.Scheduler)).Preserve();
+            var sequence = builder.WithScheduler(dispatcher.Scheduler).Run().Preserve();
             sequence.Time = 1.0 - 1e-10;
             Assert.That(writes, Is.Zero);
             sequence.Time = 1.0;
@@ -272,7 +274,9 @@ namespace LitMotion.Tests.Runtime
                 .WithScheduler(dispatcher.Scheduler)
                 .Bind(x => value = x);
             var sequence = LSequence.Create().Append(child)
-                .Run(b => b.WithScheduler(dispatcher.Scheduler)).Preserve();
+                .WithScheduler(dispatcher.Scheduler)
+                .Run()
+                .Preserve();
 
             dispatcher.Time = 3.25;
             Assert.That(value, Is.EqualTo(expected));
@@ -298,7 +302,9 @@ namespace LitMotion.Tests.Runtime
                 .WithScheduler(dispatcher.Scheduler)
                 .Bind(x => value = x);
             var sequence = LSequence.Create().AppendInterval(1f).Append(child)
-                .Run(b => b.WithScheduler(dispatcher.Scheduler)).Preserve();
+                .WithScheduler(dispatcher.Scheduler)
+                .Run()
+                .Preserve();
             sequence.Time = 1;
             Assert.That(value, Is.EqualTo(4f));
             Assert.That(completed, Is.EqualTo(1));
@@ -323,7 +329,7 @@ namespace LitMotion.Tests.Runtime
                     .WithScheduler(dispatcher.Scheduler).Bind(x => values[index] = x));
             }
 
-            var sequence = builder.Run(b => b.WithScheduler(dispatcher.Scheduler)).Preserve();
+            var sequence = builder.WithScheduler(dispatcher.Scheduler).Run().Preserve();
             var random = new System.Random(451);
             for (int sample = 0; sample < 128; sample++)
             {
@@ -354,7 +360,9 @@ namespace LitMotion.Tests.Runtime
             var second = LMotion.Create(0f, 1f, 1f)
                 .WithScheduler(dispatcher.Scheduler).Bind(x => value = x);
             sequence = LSequence.Create().Append(first).Join(second)
-                .Run(b => b.WithScheduler(dispatcher.Scheduler)).Preserve();
+                .WithScheduler(dispatcher.Scheduler)
+                .Run()
+                .Preserve();
             sequence.Time = 0.75;
             Assert.That(sequence.Time, Is.EqualTo(0.25));
             Assert.That(value, Is.EqualTo(0.25f));
@@ -371,7 +379,9 @@ namespace LitMotion.Tests.Runtime
                 .WithScheduler(dispatcher.Scheduler)
                 .Bind(x => value = x);
             var sequence = LSequence.Create().Append(child)
-                .Run(b => b.WithScheduler(dispatcher.Scheduler)).Preserve();
+                .WithScheduler(dispatcher.Scheduler)
+                .Run()
+                .Preserve();
             sequence.Time = 0.25;
             Assert.That(value, Is.EqualTo(-1f));
             sequence.Time = 0.5;
@@ -386,7 +396,10 @@ namespace LitMotion.Tests.Runtime
             var child = LMotion.Create(0f, 2f, 2f)
                 .WithScheduler(dispatcher.Scheduler).Bind(x => value = x);
             var sequence = LSequence.Create().Append(child)
-                .Run(b => b.WithScheduler(dispatcher.Scheduler).WithDelay(0.5f)).Preserve();
+                .WithScheduler(dispatcher.Scheduler)
+                .WithDelay(0.5f)
+                .Run()
+                .Preserve();
             sequence.Time = 1.5;
             Assert.That(value, Is.EqualTo(1f));
             sequence.Time = 0.25;
@@ -401,7 +414,10 @@ namespace LitMotion.Tests.Runtime
             var child = LMotion.Create(0f, 2f, 2f)
                 .WithScheduler(dispatcher.Scheduler).Bind(x => value = x);
             var sequence = LSequence.Create().Append(child)
-                .Run(b => b.WithScheduler(dispatcher.Scheduler).WithEase(Ease.InQuad)).Preserve();
+                .WithScheduler(dispatcher.Scheduler)
+                .WithEase(Ease.InQuad)
+                .Run()
+                .Preserve();
             sequence.Time = 1.0;
             Assert.That(value, Is.EqualTo(0.5f));
             sequence.Time = 2.0;
@@ -423,7 +439,9 @@ namespace LitMotion.Tests.Runtime
                 .WithImmediateBind(false)
                 .WithScheduler(dispatcher.Scheduler).Bind(_ => writes++);
             sequence = LSequence.Create().Append(first).Join(second)
-                .Run(b => b.WithScheduler(dispatcher.Scheduler)).Preserve();
+                .WithScheduler(dispatcher.Scheduler)
+                .Run()
+                .Preserve();
             sequence.Time = 0.5;
             Assert.That(sequence.IsActive(), Is.False);
             Assert.That(writes, Is.Zero);
@@ -441,7 +459,9 @@ namespace LitMotion.Tests.Runtime
             var second = LMotion.Create(0f, 1f, 1f)
                 .WithScheduler(dispatcher.Scheduler).Bind(x => value = x);
             var sequence = LSequence.Create().Append(first).Join(second)
-                .Run(b => b.WithScheduler(dispatcher.Scheduler)).Preserve();
+                .WithScheduler(dispatcher.Scheduler)
+                .Run()
+                .Preserve();
             LogAssert.Expect(LogType.Exception, "Exception: Sequence setter failed");
             sequence.Time = 0.25;
             dispatcher.Update(0);
@@ -449,6 +469,35 @@ namespace LitMotion.Tests.Runtime
             sequence.Time = 0.75;
             Assert.That(value, Is.EqualTo(0.75f));
             sequence.Cancel();
+        }
+
+        [Test]
+        public void Test_SequenceSettingsAndCallbacks()
+        {
+            var value = 0f;
+            var completedLoop = 0;
+            var completed = 0;
+            var canceled = 0;
+            var child = LMotion.Create(0f, 1f, 1f).Bind(x => value = x);
+
+            var sequence = LSequence.Create()
+                .Append(child)
+                .WithEase(AnimationCurve.Linear(0f, 0f, 1f, 0.5f))
+                .WithLoops(2, LoopType.Yoyo)
+                .WithScheduler(dispatcher.Scheduler)
+                .WithOnLoopComplete(loop => completedLoop = loop)
+                .WithOnComplete(() => completed++)
+                .WithOnComplete(() => completed++)
+                .WithOnCancel(() => canceled++)
+                .Run();
+
+            sequence.Time = 0.5;
+            Assert.That(value, Is.EqualTo(0.25f).Within(0.0001f));
+            sequence.Time = 1.5;
+            Assert.That(completedLoop, Is.EqualTo(1));
+            sequence.Time = 2;
+            Assert.That(completed, Is.EqualTo(2));
+            Assert.That(canceled, Is.Zero);
         }
 
         [Test]
@@ -481,6 +530,7 @@ namespace LitMotion.Tests.Runtime
         {
             var flag1 = false;
             var flag2 = false;
+            var sequenceCanceled = false;
 
             var handle = LSequence.Create()
                 .Append(LMotion.Create(0f, 1f, 1f)
@@ -489,12 +539,14 @@ namespace LitMotion.Tests.Runtime
                 .Append(LMotion.Create(0f, 1f, 1f)
                     .WithOnCancel(() => flag2 = true)
                     .RunWithoutBinding())
+                .WithOnCancel(() => sequenceCanceled = flag1 && flag2)
                 .Run();
 
             handle.Cancel();
 
             Assert.IsTrue(flag1);
             Assert.IsTrue(flag2);
+            Assert.IsTrue(sequenceCanceled);
         }
 
 
