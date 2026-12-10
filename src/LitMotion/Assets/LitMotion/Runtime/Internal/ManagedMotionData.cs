@@ -97,4 +97,102 @@ namespace LitMotion
             }
         }
     }
+
+    internal static class MotionBindingMeta
+    {
+        public const byte StateCountMask = 0x03;
+        public const byte HasUpdateAction = 0x04;
+        public const byte SkipValuesDuringDelay = 0x08;
+    }
+
+    internal static class MotionDispatchFlags
+    {
+        public const byte StateCountMask = 0x03;
+        public const byte InvokeSetter = 0x04;
+        public const byte NotifyLoop = 0x08;
+        public const byte NotifyComplete = 0x10;
+        public const byte EventMask = NotifyLoop | NotifyComplete;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct MotionBinding
+    {
+        public object UpdateAction;
+        public object State0;
+        public object State1;
+        public object State2;
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public void UpdateUnsafe<TValue>(byte stateCount, in TValue value) where TValue : unmanaged
+        {
+            switch (stateCount)
+            {
+                case 0:
+                    UnsafeUtility.As<object, Action<TValue>>(ref UpdateAction)?.Invoke(value);
+                    break;
+                case 1:
+                    UnsafeUtility.As<object, Action<TValue, object>>(ref UpdateAction)?.Invoke(value, State0);
+                    break;
+                case 2:
+                    UnsafeUtility.As<object, Action<TValue, object, object>>(ref UpdateAction)?.Invoke(value, State0, State1);
+                    break;
+                case 3:
+                    UnsafeUtility.As<object, Action<TValue, object, object, object>>(ref UpdateAction)?.Invoke(value, State0, State1, State2);
+                    break;
+            }
+        }
+    }
+
+    [StructLayout(LayoutKind.Auto)]
+    internal struct MotionCallbackData
+    {
+        public bool CancelOnError;
+        public bool SkipValuesDuringDelay;
+        public Action<int> OnLoopCompleteAction;
+        public Action OnCompleteAction;
+        public Action OnCancelAction;
+
+#if LITMOTION_DEBUG
+        public string DebugName;
+#endif
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public readonly void InvokeOnCancel()
+        {
+            try
+            {
+                OnCancelAction?.Invoke();
+            }
+            catch (Exception ex)
+            {
+                MotionDispatcher.GetUnhandledExceptionHandler()?.Invoke(ex);
+            }
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public readonly void InvokeOnComplete()
+        {
+            try
+            {
+                OnCompleteAction?.Invoke();
+            }
+            catch (Exception ex)
+            {
+                MotionDispatcher.GetUnhandledExceptionHandler()?.Invoke(ex);
+            }
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public readonly void InvokeOnLoopComplete(int completedLoops)
+        {
+            try
+            {
+                OnLoopCompleteAction?.Invoke(completedLoops);
+            }
+            catch (Exception ex)
+            {
+                MotionDispatcher.GetUnhandledExceptionHandler()?.Invoke(ex);
+            }
+        }
+    }
 }

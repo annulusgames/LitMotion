@@ -74,11 +74,11 @@ namespace LitMotion
             this.cancelAwaitOnMotionCanceled = cancelAwaitOnMotionCanceled;
             this.cancellationToken = cancellationToken;
 
-            ref var managedData = ref MotionManager.GetManagedDataRef(motionHandle, false);
-            originalCancelAction = managedData.OnCancelAction;
-            originalCompleteAction = managedData.OnCompleteAction;
-            managedData.OnCancelAction = onCancelCallbackDelegate;
-            managedData.OnCompleteAction = onCompleteCallbackDelegate;
+            ref var callbacks = ref MotionManager.GetCallbackDataRef(motionHandle, false);
+            originalCancelAction = callbacks.OnCancelAction;
+            originalCompleteAction = callbacks.OnCompleteAction;
+            callbacks.OnCancelAction = onCancelCallbackDelegate;
+            callbacks.OnCompleteAction = onCompleteCallbackDelegate;
 
             if (originalCancelAction == onCancelCallbackDelegate)
             {
@@ -129,9 +129,9 @@ namespace LitMotion
         {
             if (checkIsActive && !motionHandle.IsActive()) return;
 
-            ref var managedData = ref MotionManager.GetManagedDataRef(motionHandle, false);
-            managedData.OnCancelAction = originalCancelAction;
-            managedData.OnCompleteAction = originalCompleteAction;
+            ref var callbacks = ref MotionManager.GetCallbackDataRef(motionHandle, false);
+            callbacks.OnCancelAction = originalCancelAction;
+            callbacks.OnCompleteAction = originalCompleteAction;
         }
 
         protected void DisposeRegistration()

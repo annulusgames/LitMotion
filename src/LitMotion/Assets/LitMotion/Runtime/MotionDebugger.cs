@@ -39,11 +39,11 @@ namespace LitMotion
 
             if (EnableStackTrace) state.StackTrace = new StackTrace(skipFrames, true);
 
-            ref var managedData = ref MotionManager.GetManagedDataRef(motionHandle, false);
-            state.OriginalOnCompleteCallback = managedData.OnCompleteAction;
-            managedData.OnCompleteAction = state.OnCompleteDelegate;
-            state.OriginalOnCancelCallback = managedData.OnCancelAction;
-            managedData.OnCancelAction = state.OnCancelDelegate;
+            ref var callbacks = ref MotionManager.GetCallbackDataRef(motionHandle, false);
+            state.OriginalOnCompleteCallback = callbacks.OnCompleteAction;
+            callbacks.OnCompleteAction = state.OnCompleteDelegate;
+            state.OriginalOnCancelCallback = callbacks.OnCancelAction;
+            callbacks.OnCancelAction = state.OnCancelDelegate;
 
             trackings.Add(state);
         }

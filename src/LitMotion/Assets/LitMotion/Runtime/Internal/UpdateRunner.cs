@@ -1,4 +1,5 @@
 using System;
+using System.Runtime.CompilerServices;
 using LitMotion.Adapters;
 using Unity.Collections;
 using Unity.Collections.LowLevel.Unsafe;
@@ -96,6 +97,7 @@ namespace LitMotion
         ulong corePin;
         ulong valuesPin;
         ulong optionsPin;
+        ulong dispatchFlagsPin;
 
         public UpdateRunner(MotionStorage<TValue, TOptions, TAdapter> storage, double time, double unscaledTime, double realtime)
         {
@@ -136,6 +138,7 @@ namespace LitMotion
             job.CorePtr = (MotionData*)UnsafeUtility.PinGCArrayAndGetDataAddress(storage.CoreArray, out corePin);
             job.ValuesPtr = (MotionValues<TValue>*)UnsafeUtility.PinGCArrayAndGetDataAddress(storage.ValuesArray, out valuesPin);
             job.OptionsPtr = (TOptions*)UnsafeUtility.PinGCArrayAndGetDataAddress(storage.OptionsArray, out optionsPin);
+            job.DispatchFlagsPtr = (byte*)UnsafeUtility.PinGCArrayAndGetDataAddress(storage.DispatchFlagsArray, out dispatchFlagsPin);
             batchJob = job.Schedule(count, JobBatchSize);
             return batchJob;
         }
@@ -146,6 +149,7 @@ namespace LitMotion
             ReleasePin(ref corePin);
             ReleasePin(ref valuesPin);
             ReleasePin(ref optionsPin);
+            ReleasePin(ref dispatchFlagsPin);
             if (!batchCompletedIndices.IsCreated) return;
             var completedIndices = batchCompletedIndices;
             batchCompletedIndices = default;
@@ -201,10 +205,12 @@ namespace LitMotion
             fixed (MotionData* corePtr = storage.GetCoreSpan())
             fixed (MotionValues<TValue>* valuesPtr = storage.GetValuesSpan())
             fixed (TOptions* optionsPtr = storage.GetOptionsSpan())
+            fixed (byte* dispatchFlagsPtr = storage.GetDispatchFlagsSpan())
             {
                 job.CorePtr = corePtr;
                 job.ValuesPtr = valuesPtr;
                 job.OptionsPtr = optionsPtr;
+                job.DispatchFlagsPtr = dispatchFlagsPtr;
                 if (schedule) job.Schedule(count, JobBatchSize).Complete();
                 else job.Run(count);
             }
@@ -216,47 +222,105 @@ namespace LitMotion
         {
             // A nested update or reset supersedes the remaining outputs for this runner.
             var outputPtr = (TValue*)output.GetUnsafePtr();
+            var storage = this.storage;
             int count = storage.Count;
-            for (int i = 0; i < count && currentUpdate == order; i++)
-            {
-                ref var state = ref storage.GetStateAt(i);
-                int outputIndex = state.PendingOutputIndex - 1;
-                if (outputIndex < 0) continue;
+            int i = 0;
 
-                var status = state.Status;
-                ref var managedData = ref storage.GetManagedDataAt(i);
-                bool notifyLoop = state.WasLoopCompleted;
-                bool notifyComplete = status == MotionStatus.Completed && state.WasStatusChanged;
-                if (status != MotionStatus.Delayed || !managedData.SkipValuesDuringDelay)
+            while (i < count && currentUpdate == order)
+            {
+                var flagsArray = storage.DispatchFlagsArray;
+                var bindings = storage.BindingArray;
+                int layoutVersion = storage.LayoutVersion;
+                byte flags = 0;
+
+                try
                 {
-                    try
+                    for (; i < count; i++)
                     {
-                        managedData.UpdateUnsafe(outputPtr[outputIndex]);
-                    }
-                    catch (Exception ex)
-                    {
-                        MotionDispatcher.GetUnhandledExceptionHandler()?.Invoke(ex);
-                        if (IsPending(i, order) && storage.GetManagedDataAt(i).CancelOnError)
+                        flags = flagsArray[i];
+                        if (flags == 0) continue;
+                        if ((flags & MotionDispatchFlags.EventMask) != 0) break;
+
+                        ref var binding = ref bindings[i];
+                        switch (flags)
                         {
-                            ref var current = ref storage.GetStateAt(i);
-                            current.PendingOutputIndex = 0;
-                            current.Status = MotionStatus.Canceled;
-                            storage.GetManagedDataAt(i).InvokeOnCancel();
+                            case MotionDispatchFlags.InvokeSetter | 0:
+                                UnsafeUtility.As<object, Action<TValue>>(ref binding.UpdateAction).Invoke(outputPtr[i]);
+                                break;
+                            case MotionDispatchFlags.InvokeSetter | 1:
+                                UnsafeUtility.As<object, Action<TValue, object>>(ref binding.UpdateAction).Invoke(outputPtr[i], binding.State0);
+                                break;
+                            case MotionDispatchFlags.InvokeSetter | 2:
+                                UnsafeUtility.As<object, Action<TValue, object, object>>(ref binding.UpdateAction).Invoke(outputPtr[i], binding.State0, binding.State1);
+                                break;
+                            case MotionDispatchFlags.InvokeSetter | 3:
+                                UnsafeUtility.As<object, Action<TValue, object, object, object>>(ref binding.UpdateAction).Invoke(outputPtr[i], binding.State0, binding.State1, binding.State2);
+                                break;
+                        }
+
+                        if (currentUpdate != order) return;
+                        if (storage.LayoutVersion != layoutVersion)
+                        {
+                            flagsArray = storage.DispatchFlagsArray;
+                            bindings = storage.BindingArray;
+                            layoutVersion = storage.LayoutVersion;
                         }
                     }
                 }
+                catch (Exception ex)
+                {
+                    HandleUpdateException(i, order, ex);
+                    i++;
+                    continue;
+                }
 
-                if (!notifyLoop && !notifyComplete) continue;
-                if (!IsPending(i, order)) continue;
-                if (notifyLoop)
-                    storage.GetManagedDataAt(i).InvokeOnLoopComplete(storage.GetStateAt(i).CompletedLoops);
-                if (notifyComplete && (!notifyLoop || IsPending(i, order)))
-                    storage.GetManagedDataAt(i).InvokeOnComplete();
+                if (i == count) return;
+
+                // Event dispatch handles callback exceptions, so let handler failures propagate.
+                InvokeWithEvents(i, flags, outputPtr, order);
+                i++;
             }
         }
 
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        unsafe void InvokeWithEvents(int index, byte flags, TValue* outputPtr, ulong order)
+        {
+            if ((flags & MotionDispatchFlags.InvokeSetter) != 0)
+            {
+                try
+                {
+                    storage.BindingArray[index].UpdateUnsafe((byte)(flags & MotionDispatchFlags.StateCountMask), in outputPtr[index]);
+                }
+                catch (Exception ex)
+                {
+                    HandleUpdateException(index, order, ex);
+                }
+            }
+
+            if (!IsPending(index, order)) return;
+            bool notifyLoop = (flags & MotionDispatchFlags.NotifyLoop) != 0;
+            bool notifyComplete = (flags & MotionDispatchFlags.NotifyComplete) != 0;
+            if (notifyLoop)
+                storage.GetCallbackDataAt(index).InvokeOnLoopComplete(storage.GetStateAt(index).CompletedLoops);
+            if (notifyComplete && (!notifyLoop || IsPending(index, order)))
+                storage.GetCallbackDataAt(index).InvokeOnComplete();
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        void HandleUpdateException(int index, ulong order, Exception ex)
+        {
+            MotionDispatcher.GetUnhandledExceptionHandler()?.Invoke(ex);
+            if (IsPending(index, order) && storage.GetCallbackDataAt(index).CancelOnError)
+            {
+                storage.ClearDispatchFlag(index);
+                storage.GetStateAt(index).Status = MotionStatus.Canceled;
+                storage.GetCallbackDataAt(index).InvokeOnCancel();
+            }
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         bool IsPending(int index, ulong order) =>
-            currentUpdate == order && storage.GetStateAt(index).PendingOutputIndex != 0;
+            currentUpdate == order && storage.DispatchFlagsArray[index] != 0;
 
         public void Reset(double time, double unscaledTime, double realtime)
         {

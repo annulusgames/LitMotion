@@ -31,9 +31,9 @@ namespace LitMotion
         {
             if (continuation == null) return;
 
-            ref var managedData = ref MotionManager.GetManagedDataRef(handle, false);
-            managedData.OnCompleteAction += continuation;
-            managedData.OnCancelAction += continuation;
+            ref var callbacks = ref MotionManager.GetCallbackDataRef(handle, false);
+            callbacks.OnCompleteAction += continuation;
+            callbacks.OnCancelAction += continuation;
         }
     }
 }

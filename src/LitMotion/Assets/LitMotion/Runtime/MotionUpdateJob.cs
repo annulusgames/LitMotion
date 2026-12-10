@@ -21,6 +21,7 @@ namespace LitMotion
         [NativeDisableUnsafePtrRestriction] internal MotionData* CorePtr;
         [NativeDisableUnsafePtrRestriction] internal MotionValues<TValue>* ValuesPtr;
         [NativeDisableUnsafePtrRestriction] internal TOptions* OptionsPtr;
+        [NativeDisableUnsafePtrRestriction] internal byte* DispatchFlagsPtr;
         [ReadOnly] public double DeltaTime;
         [ReadOnly] public double UnscaledDeltaTime;
         [ReadOnly] public double RealDeltaTime;
@@ -33,12 +34,15 @@ namespace LitMotion
             ref var data = ref CorePtr[index];
             ref var state = ref data.State;
             ref var parameters = ref data.Parameters;
-            state.PendingOutputIndex = 0;
 
             if (Hint.Likely(state.Status is MotionStatus.Scheduled or MotionStatus.Delayed or MotionStatus.Playing) ||
                 Hint.Unlikely(state.IsPreserved && state.Status is MotionStatus.Completed))
             {
-                if (Hint.Unlikely(state.IsInSequence)) return;
+                if (Hint.Unlikely(state.IsInSequence))
+                {
+                    DispatchFlagsPtr[index] = 0;
+                    return;
+                }
 
                 var deltaTime = parameters.TimeKind switch
                 {
@@ -48,17 +52,40 @@ namespace LitMotion
                     _ => default
                 };
 
-                var time = state.Time + deltaTime * state.PlaybackSpeed;
+                var time = state.Time + deltaTime * parameters.PlaybackSpeed;
                 data.Update(time, out var progress);
-                ref var values = ref ValuesPtr[index];
-                Output[index] = default(TAdapter).Evaluate(ref values.Start, ref values.End, ref OptionsPtr[index],
-                    new MotionEvaluationContext { Progress = progress, Time = time });
-                state.PendingOutputIndex = index + 1;
+
+                var status = state.Status;
+                var meta = parameters.BindingMeta;
+                bool invokeSetter = (meta & MotionBindingMeta.HasUpdateAction) != 0 &&
+                    (status != MotionStatus.Delayed || (meta & MotionBindingMeta.SkipValuesDuringDelay) == 0);
+
+                if (Hint.Likely(invokeSetter))
+                {
+                    ref var values = ref ValuesPtr[index];
+                    Output[index] = default(TAdapter).Evaluate(ref values.Start, ref values.End, ref OptionsPtr[index],
+                        new MotionEvaluationContext { Progress = progress, Time = time });
+                }
+
+                byte flags = invokeSetter
+                    ? (byte)(MotionDispatchFlags.InvokeSetter | (meta & MotionBindingMeta.StateCountMask))
+                    : (byte)0;
+                if (Hint.Unlikely(state.WasLoopCompleted))
+                    flags |= MotionDispatchFlags.NotifyLoop;
+                if (Hint.Unlikely(status == MotionStatus.Completed && state.WasStatusChanged))
+                    flags |= MotionDispatchFlags.NotifyComplete;
+
+                DispatchFlagsPtr[index] = flags;
             }
             else if ((!state.IsPreserved && state.Status is MotionStatus.Completed) || state.Status is MotionStatus.Canceled)
             {
+                DispatchFlagsPtr[index] = 0;
                 CompletedIndexList.AddNoResize(index);
                 state.Status = MotionStatus.Disposed;
+            }
+            else
+            {
+                DispatchFlagsPtr[index] = 0;
             }
         }
     }

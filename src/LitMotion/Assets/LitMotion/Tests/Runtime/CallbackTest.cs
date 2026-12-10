@@ -118,6 +118,134 @@ namespace LitMotion.Tests.Runtime
             dispatcher.Reset();
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void Test_CompleteSkipsLoopNotificationAfterSetterRewinds(bool growStorage)
+        {
+            var dispatcher = new ManualMotionDispatcher();
+            MotionHandle handle = default;
+            int loopNotifications = 0;
+            int completions = 0;
+            try
+            {
+                handle = LMotion.Create(0f, 1f, 1f)
+                    .WithScheduler(dispatcher.Scheduler)
+                    .WithImmediateBind(false)
+                    .WithLoops(2)
+                    .WithOnLoopComplete(_ => loopNotifications++)
+                    .WithOnComplete(() => completions++)
+                    .Bind(value =>
+                    {
+                        if (value != 1f) return;
+                        if (growStorage)
+                            dispatcher.EnsureStorageCapacity<float, NoOptions, Adapters.FloatMotionAdapter>(64);
+                        handle.Time = 0;
+                    });
+
+                handle.Complete();
+
+                Assert.That(handle.Time, Is.Zero);
+                Assert.That(loopNotifications, Is.Zero);
+                Assert.That(completions, Is.EqualTo(1));
+            }
+            finally
+            {
+                dispatcher.Reset();
+            }
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void Test_CompleteNotifiesOriginalMotionAfterCompaction(bool growStorage)
+        {
+            var dispatcher = new ManualMotionDispatcher();
+            int completed = 0;
+            int completedLoops = 0;
+            int otherCompleted = 0;
+            try
+            {
+                var handle = LMotion.Create(0f, 1f, 1f)
+                    .WithScheduler(dispatcher.Scheduler)
+                    .WithImmediateBind(false)
+                    .WithOnLoopComplete(loops => completedLoops = loops)
+                    .WithOnComplete(() => completed++)
+                    .Bind(_ =>
+                    {
+                        if (growStorage)
+                            dispatcher.EnsureStorageCapacity<float, NoOptions, Adapters.FloatMotionAdapter>(64);
+                        dispatcher.Update(0);
+                    });
+                LMotion.Create(0f, 1f, 10f)
+                    .WithScheduler(dispatcher.Scheduler)
+                    .WithOnComplete(() => otherCompleted++)
+                    .RunWithoutBinding();
+
+                handle.Complete();
+
+                Assert.That(completed, Is.EqualTo(1));
+                Assert.That(completedLoops, Is.EqualTo(1));
+                Assert.That(otherCompleted, Is.Zero);
+            }
+            finally
+            {
+                dispatcher.Reset();
+            }
+        }
+
+        [Test]
+        public void Test_CompleteNotifiesOriginalMotionAfterLoopCallbackCompactsStorage()
+        {
+            var dispatcher = new ManualMotionDispatcher();
+            int completed = 0;
+            int otherCompleted = 0;
+            try
+            {
+                var handle = LMotion.Create(0f, 1f, 1f)
+                    .WithScheduler(dispatcher.Scheduler)
+                    .WithOnLoopComplete(_ => dispatcher.Update(0))
+                    .WithOnComplete(() => completed++)
+                    .RunWithoutBinding();
+                LMotion.Create(0f, 1f, 10f)
+                    .WithScheduler(dispatcher.Scheduler)
+                    .WithOnComplete(() => otherCompleted++)
+                    .RunWithoutBinding();
+
+                handle.Complete();
+
+                Assert.That(completed, Is.EqualTo(1));
+                Assert.That(otherCompleted, Is.Zero);
+            }
+            finally
+            {
+                dispatcher.Reset();
+            }
+        }
+
+        [Test]
+        public void Test_CompleteIncludesContinuationsRegisteredDuringCallbacks()
+        {
+            var dispatcher = new ManualMotionDispatcher();
+            MotionHandle handle = default;
+            int continuations = 0;
+            try
+            {
+                handle = LMotion.Create(0f, 1f, 1f)
+                    .WithScheduler(dispatcher.Scheduler)
+                    .WithImmediateBind(false)
+                    .WithOnLoopComplete(_ => handle.GetAwaiter().OnCompleted(() => continuations++))
+                    .Bind(_ => handle.GetAwaiter().OnCompleted(() => continuations++))
+                    .Preserve();
+
+                handle.Complete();
+
+                Assert.That(continuations, Is.EqualTo(2));
+            }
+            finally
+            {
+                dispatcher.Reset();
+            }
+        }
+
         [Test]
         public void Test_CompleteOnCallback_Self()
         {
@@ -206,6 +334,41 @@ namespace LitMotion.Tests.Runtime
                 .RunWithoutBinding()
                 .ToYieldInstruction();
             MotionDispatcher.RegisterUnhandledExceptionHandler(defaultHandler);
+        }
+
+        [TestCase(0.5, true)]
+        [TestCase(1.0, true)]
+        [TestCase(1.0, false)]
+        public void Test_UpdatePropagatesHandlerExceptionWithoutCallingItAgain(double deltaTime, bool setterThrows)
+        {
+            var dispatcher = new ManualMotionDispatcher();
+            var originalHandler = MotionDispatcher.GetUnhandledExceptionHandler();
+            var callbackError = new InvalidOperationException("Motion callback failed");
+            var handlerError = new InvalidOperationException("Exception handler failed");
+            Exception reportedError = null;
+            int handlerCalls = 0;
+            try
+            {
+                MotionDispatcher.RegisterUnhandledExceptionHandler(error =>
+                {
+                    reportedError = error;
+                    if (++handlerCalls == 1) throw handlerError;
+                });
+                var builder = LMotion.Create(0f, 1f, 1f).WithScheduler(dispatcher.Scheduler);
+                if (setterThrows)
+                    builder.WithImmediateBind(false).Bind(_ => throw callbackError);
+                else
+                    builder.WithOnComplete(() => throw callbackError).RunWithoutBinding();
+
+                Assert.That(Assert.Throws<InvalidOperationException>(() => dispatcher.Update(deltaTime)), Is.SameAs(handlerError));
+                Assert.That(handlerCalls, Is.EqualTo(1));
+                Assert.That(reportedError, Is.SameAs(callbackError));
+            }
+            finally
+            {
+                MotionDispatcher.RegisterUnhandledExceptionHandler(originalHandler);
+                dispatcher.Reset();
+            }
         }
     }
 }

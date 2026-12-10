@@ -59,7 +59,7 @@ namespace LitMotion.Animation
                     if (isActive)
                     {
                         handle.Preserve();
-                        MotionManager.GetManagedDataRef(handle, false).OnCompleteAction += MoveNextMotion;
+                        MotionManager.GetCallbackDataRef(handle, false).OnCompleteAction += MoveNextMotion;
                     }
 
                     queuedComponent.TrackedHandle = handle;

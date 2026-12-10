@@ -104,11 +104,11 @@ namespace LitMotion
         {
             get
             {
-                return MotionManager.GetDataRef(this).State.PlaybackSpeed;
+                return MotionManager.GetDataRef(this).Parameters.PlaybackSpeed;
             }
             set
             {
-                MotionManager.GetDataRef(this).State.PlaybackSpeed = value;
+                MotionManager.GetDataRef(this).Parameters.PlaybackSpeed = value;
             }
         }
 
