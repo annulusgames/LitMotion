@@ -153,6 +153,38 @@ namespace LitMotion.Tests.Runtime
             dispatcher.Reset();
         }
 
+        [Test]
+        public void Test_UpdateContinuesWithNewBindingsAfterStorageGrowth()
+        {
+            var dispatcher = new ManualMotionDispatcher();
+            var canceled = default(MotionHandle);
+            int canceledUpdates = 0;
+            int remainingUpdates = 0;
+
+            LMotion.Create(0f, 1f, 1f).WithScheduler(dispatcher.Scheduler)
+                .WithImmediateBind(false).Bind(_ =>
+                {
+                    dispatcher.EnsureStorageCapacity<float, NoOptions, FloatMotionAdapter>(64);
+                    canceled.Cancel();
+                });
+            canceled = LMotion.Create(0f, 1f, 1f).WithScheduler(dispatcher.Scheduler)
+                .WithImmediateBind(false).Bind(_ => canceledUpdates++);
+            LMotion.Create(0f, 1f, 1f).WithScheduler(dispatcher.Scheduler)
+                .WithImmediateBind(false).Bind(_ => remainingUpdates++);
+
+            try
+            {
+                dispatcher.Update(0.25);
+
+                Assert.That(canceledUpdates, Is.Zero);
+                Assert.That(remainingUpdates, Is.EqualTo(1));
+            }
+            finally
+            {
+                dispatcher.Reset();
+            }
+        }
+
         [TestCase(-0.25, 0f, 0)]
         [TestCase(0.5, 0.4375f, 0)]
         [TestCase(1.25, 1f, 1)]

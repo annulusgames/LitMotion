@@ -70,7 +70,7 @@ namespace LitMotion
         internal TOptions[] OptionsArray => optionsArray;
         internal MotionBinding[] BindingArray => bindingArray;
         internal byte[] DispatchFlagsArray => dispatchFlagsArray;
-        internal int LayoutVersion => layoutVersion;
+        internal int DispatchVersion => dispatchVersion;
 
         SparseSetCore sparseSetCore = new(InitialCapacity);
         SparseIndex[] sparseIndexLookup = new SparseIndex[InitialCapacity];
@@ -88,6 +88,10 @@ namespace LitMotion
         int customEaseCount;
         int resetVersion;
         int layoutVersion;
+        int dispatchVersion;
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal void IncrementDispatchVersion() => dispatchVersion++;
 
         public MotionStorage(int id)
         {
@@ -164,6 +168,7 @@ namespace LitMotion
         void GrowStorage(int minimumCapacity)
         {
             layoutVersion++;
+            dispatchVersion++;
             sparseSetCore.EnsureCapacity(minimumCapacity);
             ArrayHelper.EnsureCapacity(ref sparseIndexLookup, minimumCapacity);
             ArrayHelper.EnsureCapacity(ref coreArray, minimumCapacity);
@@ -385,6 +390,7 @@ namespace LitMotion
         public unsafe void RemoveAll(NativeList<int> completedIndices)
         {
             layoutVersion++;
+            dispatchVersion++;
             var indices = completedIndices.AsArray();
             // Translate every entry before swap removal changes the dense indices.
             for (int i = 0; i < indices.Length; i++)
@@ -777,6 +783,7 @@ namespace LitMotion
         {
             resetVersion++;
             layoutVersion++;
+            dispatchVersion++;
             ReleaseUpdateBuffers();
             sparseSetCore.Reset();
             sparseIndexLookup.AsSpan().Clear();
