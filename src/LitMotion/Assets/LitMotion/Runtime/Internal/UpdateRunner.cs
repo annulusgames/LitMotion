@@ -1,6 +1,8 @@
 #if ENABLE_CORECLR
+using MotionUnsafe = System.Runtime.CompilerServices.Unsafe;
 using MotionArrayPin = System.Runtime.InteropServices.GCHandle;
 #else
+using MotionUnsafe = Unity.Collections.LowLevel.Unsafe.UnsafeUtility;
 using MotionArrayPin = System.UInt64;
 #endif
 using System;
@@ -217,6 +219,7 @@ namespace LitMotion
             prevUnscaledTime = frame.UnscaledTime;
             prevRealtime = frame.Realtime;
             currentUpdate = frame.Order;
+            storage.IncrementDispatchVersion();
             return job;
         }
 
@@ -251,41 +254,55 @@ namespace LitMotion
             {
                 var flagsArray = storage.DispatchFlagsArray;
                 var bindings = storage.BindingArray;
-                int layoutVersion = storage.LayoutVersion;
+                int dispatchVersion = storage.DispatchVersion;
                 byte flags = 0;
+
+#if ENABLE_CORECLR
+                if ((uint)count > (uint)flagsArray.Length || (uint)count > (uint)bindings.Length)
+                    ThrowIndexOutOfRange();
+
+                ref byte flagRef = ref Unsafe.Add(ref GetArrayStart(flagsArray), (nint)(uint)i);
+                ref MotionBinding binding = ref Unsafe.Add(ref GetArrayStart(bindings), (nint)(uint)i);
+#endif
 
                 try
                 {
-                    for (; i < count; i++)
+                    var valuePtr = outputPtr + i;
+                    for (; i < count; i++, valuePtr++
+#if ENABLE_CORECLR
+                        , flagRef = ref Unsafe.Add(ref flagRef, 1), binding = ref Unsafe.Add(ref binding, 1)
+#endif
+                    )
                     {
+#if ENABLE_CORECLR
+                        flags = flagRef;
+#else
                         flags = flagsArray[i];
+#endif
                         if (flags == 0) continue;
                         if ((flags & MotionDispatchFlags.EventMask) != 0) break;
 
+#if !ENABLE_CORECLR
                         ref var binding = ref bindings[i];
+#endif
                         switch (flags)
                         {
-                            case MotionDispatchFlags.InvokeSetter | 0:
-                                UnsafeUtility.As<object, Action<TValue>>(ref binding.UpdateAction).Invoke(outputPtr[i]);
-                                break;
                             case MotionDispatchFlags.InvokeSetter | 1:
-                                UnsafeUtility.As<object, Action<TValue, object>>(ref binding.UpdateAction).Invoke(outputPtr[i], binding.State0);
+                                MotionUnsafe.As<object, Action<TValue, object>>(ref binding.UpdateAction).Invoke(*valuePtr, binding.State0);
+                                break;
+                            case MotionDispatchFlags.InvokeSetter | 0:
+                                MotionUnsafe.As<object, Action<TValue>>(ref binding.UpdateAction).Invoke(*valuePtr);
                                 break;
                             case MotionDispatchFlags.InvokeSetter | 2:
-                                UnsafeUtility.As<object, Action<TValue, object, object>>(ref binding.UpdateAction).Invoke(outputPtr[i], binding.State0, binding.State1);
+                                MotionUnsafe.As<object, Action<TValue, object, object>>(ref binding.UpdateAction).Invoke(*valuePtr, binding.State0, binding.State1);
                                 break;
                             case MotionDispatchFlags.InvokeSetter | 3:
-                                UnsafeUtility.As<object, Action<TValue, object, object, object>>(ref binding.UpdateAction).Invoke(outputPtr[i], binding.State0, binding.State1, binding.State2);
+                                MotionUnsafe.As<object, Action<TValue, object, object, object>>(ref binding.UpdateAction).Invoke(*valuePtr, binding.State0, binding.State1, binding.State2);
                                 break;
                         }
 
-                        if (currentUpdate != order) return;
-                        if (storage.LayoutVersion != layoutVersion)
-                        {
-                            flagsArray = storage.DispatchFlagsArray;
-                            bindings = storage.BindingArray;
-                            layoutVersion = storage.LayoutVersion;
-                        }
+                        // Resume with fresh array references unless a nested update superseded this one.
+                        if (storage.DispatchVersion != dispatchVersion) break;
                     }
                 }
                 catch (Exception ex)
@@ -298,10 +315,26 @@ namespace LitMotion
                 if (i == count) return;
 
                 // Event dispatch handles callback exceptions, so let handler failures propagate.
-                InvokeWithEvents(i, flags, outputPtr, order);
+                if ((flags & MotionDispatchFlags.EventMask) != 0) InvokeWithEvents(i, flags, outputPtr, order);
                 i++;
             }
         }
+
+#if ENABLE_CORECLR
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        static ref T GetArrayStart<T>(T[] array)
+        {
+#if NET5_0_OR_GREATER
+            return ref System.Runtime.InteropServices.MemoryMarshal.GetArrayDataReference(array);
+#else
+            // CoreCLR projects can still compile against .NET Standard 2.1.
+            return ref array[0];
+#endif
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static void ThrowIndexOutOfRange() => throw new IndexOutOfRangeException();
+#endif
 
         [MethodImpl(MethodImplOptions.NoInlining)]
         unsafe void InvokeWithEvents(int index, byte flags, TValue* outputPtr, ulong order)
