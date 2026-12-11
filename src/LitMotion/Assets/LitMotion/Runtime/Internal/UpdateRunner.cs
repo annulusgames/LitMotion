@@ -1,3 +1,8 @@
+#if ENABLE_CORECLR
+using MotionArrayPin = System.Runtime.InteropServices.GCHandle;
+#else
+using MotionArrayPin = System.UInt64;
+#endif
 using System;
 using System.Runtime.CompilerServices;
 using LitMotion.Adapters;
@@ -94,10 +99,10 @@ namespace LitMotion
         NativeArray<TValue> batchOutput;
         NativeList<int> batchCompletedIndices;
         JobHandle batchJob;
-        ulong corePin;
-        ulong valuesPin;
-        ulong optionsPin;
-        ulong dispatchFlagsPin;
+        MotionArrayPin corePin;
+        MotionArrayPin valuesPin;
+        MotionArrayPin optionsPin;
+        MotionArrayPin dispatchFlagsPin;
 
         public UpdateRunner(MotionStorage<TValue, TOptions, TAdapter> storage, double time, double unscaledTime, double realtime)
         {
@@ -135,10 +140,10 @@ namespace LitMotion
             }
 
             batchCompletedIndices = completedIndices;
-            job.CorePtr = (MotionData*)UnsafeUtility.PinGCArrayAndGetDataAddress(storage.CoreArray, out corePin);
-            job.ValuesPtr = (MotionValues<TValue>*)UnsafeUtility.PinGCArrayAndGetDataAddress(storage.ValuesArray, out valuesPin);
-            job.OptionsPtr = (TOptions*)UnsafeUtility.PinGCArrayAndGetDataAddress(storage.OptionsArray, out optionsPin);
-            job.DispatchFlagsPtr = (byte*)UnsafeUtility.PinGCArrayAndGetDataAddress(storage.DispatchFlagsArray, out dispatchFlagsPin);
+            job.CorePtr = (MotionData*)PinArray(storage.CoreArray, out corePin);
+            job.ValuesPtr = (MotionValues<TValue>*)PinArray(storage.ValuesArray, out valuesPin);
+            job.OptionsPtr = (TOptions*)PinArray(storage.OptionsArray, out optionsPin);
+            job.DispatchFlagsPtr = (byte*)PinArray(storage.DispatchFlagsArray, out dispatchFlagsPin);
             batchJob = job.Schedule(count, JobBatchSize);
             return batchJob;
         }
@@ -177,11 +182,27 @@ namespace LitMotion
             batchOutput = default;
         }
 
-        static void ReleasePin(ref ulong pin)
+        static unsafe void* PinArray<T>(T[] array, out MotionArrayPin pin) where T : unmanaged
         {
+#if ENABLE_CORECLR
+            // CoreCLR does not support Unity's GC unsafe embedding API.
+            pin = MotionArrayPin.Alloc(array, System.Runtime.InteropServices.GCHandleType.Pinned);
+            return (void*)pin.AddrOfPinnedObject();
+#else
+            return UnsafeUtility.PinGCArrayAndGetDataAddress(array, out pin);
+#endif
+        }
+
+        static void ReleasePin(ref MotionArrayPin pin)
+        {
+#if ENABLE_CORECLR
+            if (!pin.IsAllocated) return;
+            pin.Free();
+#else
             if (pin == 0) return;
             UnsafeUtility.ReleaseGCObject(pin);
-            pin = 0;
+#endif
+            pin = default;
         }
 
         MotionUpdateJob<TValue, TOptions, TAdapter> BeginUpdate(in MotionUpdateFrame frame)
