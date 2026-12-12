@@ -35,7 +35,7 @@
             "define": "LITMOTION_TEST_UNIRX"
         },
         {
-            "name": "com.cysharp.r3",
+            "name": "org.nuget.r3",
             "expression": "",
             "define": "LITMOTION_TEST_R3"
         }
